@@ -1,6 +1,6 @@
 # Do Agent on AWS
 
-> A self-managed agentic harness on AWS. Give it goals and it works on them autonomously on Amazon Bedrock, keeps what it
+> A self-managed agentic harness on AWS. Give it goals and it works on them autonomously powered by Amazon Bedrock, keeps what it
 > learns in memory, and reports through a goals board and chat.
 
 Do Agent on AWS (repository `do-agent-aws`) is a container you build and run with your own AWS credentials. You give it goals, and a loop of headless Claude Code sessions backed by Amazon Bedrock works on them autonomously and writes the code. It records what worked and what did not, and uses that knowledge in later runs. A kanban goals board and chat over Slack, Telegram or email show what it is doing and let you steer it. The harness runs in [Docker](https://www.docker.com/), [Amazon EKS](https://aws.amazon.com/eks/), or [Docker Sandboxes](https://www.docker.com/products/docker-sandboxes/), and is built with the [Do framework](https://bit.ly/do-framework).
