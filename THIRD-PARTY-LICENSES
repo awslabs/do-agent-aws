@@ -1,5 +1,5 @@
-## Software bill of materials (SBOM) of the container image do-agent-aws, build 202612092217
-## Generated 2026-12-10T06:21:42Z by /sbom.sh (/agent/sbom.py); regenerate in a running container with: /sbom.sh [output file]
+## Software bill of materials (SBOM) of the container image do-agent-aws, build 202612092240
+## Generated 2026-12-10T06:44:31Z by /sbom.sh (/agent/sbom.py); regenerate in a running container with: /sbom.sh [output file]
 ## One line per third-party component the image carries: <name> <version> - <license>. A license the generator could not
 ## determine reads UNKNOWN (<why>); no component is left out. Four sources, each its own section below:
 ## components: apt 220; npm 378; python 245; tools 36; total 879; UNKNOWN 2

@@ -831,6 +831,19 @@ http {
 		default 0;
 		"~^1\|." 1;
 	}
+	# \$foreign_origin is 1 for any request whose Origin is not this exact Host (no Origin is fine); the server and
+	# location gates refuse it with a 403. \$sync_foreign_origin relaxes that for the live-sync route alone: a foreign
+	# Origin is admitted there when \$sync_origin matched it.
+	map "\$http_origin|\$http_host" \$foreign_origin {
+		default 1;
+		"~^\|" 0;
+		"~*^https?://([^/|]+)\|\1\$" 0;
+	}
+	map "\$foreign_origin|\$sync_origin" \$sync_foreign_origin {
+		default 1;
+		"~^0\|" 0;
+		"~^1\|." 0;
+	}
 	# The gate's refusal may not be framed. No server block declares a header of its own, so each inherits these two,
 	# and the 403 its gate answers (before any location) carries them; for a request with no foreign Origin their values
 	# are empty, which adds no header, and a location with headers of its own does not inherit them
