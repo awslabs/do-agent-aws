@@ -1,8 +1,8 @@
-## Software bill of materials (SBOM) of the container image do-agent-aws, build 202611280132
-## Generated 2026-11-28T01:37:13Z by /sbom.sh (/agent/sbom.py); regenerate in a running container with: /sbom.sh [output file]
+## Software bill of materials (SBOM) of the container image do-agent-aws, build 202612092217
+## Generated 2026-12-10T06:21:42Z by /sbom.sh (/agent/sbom.py); regenerate in a running container with: /sbom.sh [output file]
 ## One line per third-party component the image carries: <name> <version> - <license>. A license the generator could not
 ## determine reads UNKNOWN (<why>); no component is left out. Four sources, each its own section below:
-## components: apt 220; npm 375; python 245; tools 36; total 876; UNKNOWN 1
+## components: apt 220; npm 378; python 245; tools 36; total 879; UNKNOWN 2
 ## The body after this header (from the first empty line on) is the same for the same image - sorted, no timestamp - so a
 ## regenerated file compares body to body (/test-sbom.sh). The committed copy is THIRD-PARTY-LICENSES at the repository root,
 ## written from the image by ./build.sh after every build (docs/manual/supply-chain.md "Software bill of materials").
@@ -17,7 +17,7 @@ base-files 12ubuntu4.7 - GPL
 base-passwd 3.5.52build1 - GPL-2, public-domain
 bash 5.1-6ubuntu1.1 - GPL-3
 bsdutils 1:2.37.2-4ubuntu3.6 - BSD-2-clause, BSD-3-clause, BSD-4-clause, GPL-2, GPL-2+, GPL-3+, LGPL, LGPL-2+, LGPL-2.1+, LGPL-3+, MIT, public-domain
-ca-certificates 20260816ubuntu0.22.04.2 - GPL-2+, MPL-2.0
+ca-certificates 20261130ubuntu0.22.04.1 - GPL-2+, MPL-2.0
 coreutils 8.32-4.1ubuntu1.4 - GPL-3
 curl 7.81.0-1ubuntu1.30 - BSD-3-Clause, BSD-4-Clause, curl, ISC, other, public-domain
 dash 0.5.11+git20210903+057cd650a4ed-3build1 - BSD-3-Clause, Expat, FSFUL, FSFULLR, GPL-2+, GPL-2+ or BSD-3-clause, public-domain
@@ -29,10 +29,10 @@ e2fsprogs 1.46.5-2ubuntu1.2 - GPL-2, LGPL-2
 findutils 4.8.0-1ubuntu3 - GFDL-1.3, GPL-3
 fontconfig-config 2.13.1-4.2ubuntu5 - HPND-sell-variant (license text)
 fonts-dejavu-core 2.37-2build1 - bitstream-vera, GPL-2+
-gcc-12-base:amd64 12.3.0-1ubuntu1~22.04.3 - Artistic, GFDL-1.2, GPL, GPL-2, GPL-3, LGPL
-gh 2.106.0 - MIT (third-party.txt: no copyright file)
-git 1:2.34.1-1ubuntu1.18 - Apache-2.0, Boost, dlmalloc, EDL-1.0, Expat, GPL-1+ or Artistic-1, GPL-2, GPL-2+, ISC, LGPL-2+, LGPL-2.1+, mingw-runtime
-git-man 1:2.34.1-1ubuntu1.18 - Apache-2.0, Boost, dlmalloc, EDL-1.0, Expat, GPL-1+ or Artistic-1, GPL-2, GPL-2+, ISC, LGPL-2+, LGPL-2.1+, mingw-runtime
+gcc-12-base:arm64 12.3.0-1ubuntu1~22.04.3 - Artistic, GFDL-1.2, GPL, GPL-2, GPL-3, LGPL
+gh 2.106.1 - MIT (third-party.txt: no copyright file)
+git 1:2.34.1-1ubuntu1.20 - Apache-2.0, Boost, dlmalloc, EDL-1.0, Expat, GPL-1+ or Artistic-1, GPL-2, GPL-2+, ISC, LGPL-2+, LGPL-2.1+, mingw-runtime
+git-man 1:2.34.1-1ubuntu1.20 - Apache-2.0, Boost, dlmalloc, EDL-1.0, Expat, GPL-1+ or Artistic-1, GPL-2, GPL-2+, ISC, LGPL-2+, LGPL-2.1+, mingw-runtime
 gpgv 2.2.27-3ubuntu2.5 - BSD-3-clause, CC0-1.0, Expat, GPL-3+, GPL-3+ or BSD-3-clause, LGPL-2.1+, LGPL-3+, permissive, RFC-Reference, TinySCHEME
 grep 3.7-1build1 - GPL-3+
 gzip 1.10-4ubuntu4.2 - FSF-manpages, GFDL-1.3+-no-invariant, GPL-3+
@@ -40,159 +40,159 @@ hostname 3.23ubuntu2 - GPL-2
 init-system-helpers 1.62 - BSD-3-clause, GPL-2+
 iproute2 5.15.0-1ubuntu2.2 - GPL-2
 less 590-1ubuntu0.22.04.3 - GPL-3
-libacl1:amd64 2.3.1-1 - GPL-2+, LGPL-2+
-libapt-pkg6.0:amd64 2.4.15ubuntu0.1 - GPL-2
-libatm1:amd64 1:2.5.1-4build2 - GPL-2
-libattr1:amd64 1:2.5.1-1ubuntu0.1 - GPL-2+, LGPL-2+
+libacl1:arm64 2.3.1-1 - GPL-2+, LGPL-2+
+libapt-pkg6.0:arm64 2.4.15ubuntu0.1 - GPL-2
+libatm1:arm64 1:2.5.1-4build2 - GPL-2
+libattr1:arm64 1:2.5.1-1ubuntu0.1 - GPL-2+, LGPL-2+
 libaudit-common 1:3.0.7-1ubuntu0.1 - GPL-2, LGPL-2.1
-libaudit1:amd64 1:3.0.7-1ubuntu0.1 - GPL-2, LGPL-2.1
-libblkid1:amd64 2.37.2-4ubuntu3.6 - BSD-2-clause, BSD-3-clause, BSD-4-clause, GPL-2, GPL-2+, GPL-3+, LGPL, LGPL-2+, LGPL-2.1+, LGPL-3+, MIT, public-domain
-libbpf0:amd64 1:0.5.0-1ubuntu22.04.1 - BSD-2-Clause, GPL-2 with Linux-syscall-note exception, GPL-2+, GPL-2.0, LGPL-2.1, LGPL-2.1 or BSD-2-Clause
-libbrotli1:amd64 1.0.9-2ubuntu0.1 - MIT
-libbsd0:amd64 0.11.5-1 - Beerware, BSD-2-clause, BSD-2-clause-author, BSD-2-clause-NetBSD, BSD-2-clause-verbatim, BSD-3-clause, BSD-3-clause-author, BSD-3-clause-John-Birrell, BSD-3-clause-Regents, BSD-4-clause-Christopher-G-Demetriou, BSD-4-clause-Niels-Provos, BSD-5-clause-Peter-Wemm, Expat, ISC, ISC-Original, public-domain
-libbz2-1.0:amd64 1.0.8-5ubuntu0.1 - BSD-variant, GPL-2
-libc-bin 2.35-0ubuntu3.18 - GFDL-1.3, GPL-2, LGPL-2.1
-libc6:amd64 2.35-0ubuntu3.18 - GFDL-1.3, GPL-2, LGPL-2.1
-libcap-ng0:amd64 0.7.9-2.2build3 - GPL-2, GPL-3, LGPL-2.1
+libaudit1:arm64 1:3.0.7-1ubuntu0.1 - GPL-2, LGPL-2.1
+libblkid1:arm64 2.37.2-4ubuntu3.6 - BSD-2-clause, BSD-3-clause, BSD-4-clause, GPL-2, GPL-2+, GPL-3+, LGPL, LGPL-2+, LGPL-2.1+, LGPL-3+, MIT, public-domain
+libbpf0:arm64 1:0.5.0-1ubuntu22.04.1 - BSD-2-Clause, GPL-2 with Linux-syscall-note exception, GPL-2+, GPL-2.0, LGPL-2.1, LGPL-2.1 or BSD-2-Clause
+libbrotli1:arm64 1.0.9-2ubuntu0.1 - MIT
+libbsd0:arm64 0.11.5-1 - Beerware, BSD-2-clause, BSD-2-clause-author, BSD-2-clause-NetBSD, BSD-2-clause-verbatim, BSD-3-clause, BSD-3-clause-author, BSD-3-clause-John-Birrell, BSD-3-clause-Regents, BSD-4-clause-Christopher-G-Demetriou, BSD-4-clause-Niels-Provos, BSD-5-clause-Peter-Wemm, Expat, ISC, ISC-Original, public-domain
+libbz2-1.0:arm64 1.0.8-5ubuntu0.1 - BSD-variant, GPL-2
+libc-bin 2.35-0ubuntu3.19 - GFDL-1.3, GPL-2, LGPL-2.1
+libc6:arm64 2.35-0ubuntu3.19 - GFDL-1.3, GPL-2, LGPL-2.1
+libcap-ng0:arm64 0.7.9-2.2build3 - GPL-2, GPL-3, LGPL-2.1
 libcap2-bin 1:2.44-1ubuntu0.22.04.3 - BSD-3-clause, BSD-3-clause or GPL-2, BSD-3-clause or GPL-2+, GPL-2, GPL-2+
-libcap2:amd64 1:2.44-1ubuntu0.22.04.3 - BSD-3-clause, BSD-3-clause or GPL-2, BSD-3-clause or GPL-2+, GPL-2, GPL-2+
-libcbor0.8:amd64 0.8.0-2ubuntu1 - Apache-2.0, Expat
-libcom-err2:amd64 1.46.5-2ubuntu1.2 - HPND (license text)
-libcrypt1:amd64 1:4.4.27-1 - Public domain
-libcurl3-gnutls:amd64 7.81.0-1ubuntu1.30 - BSD-3-Clause, BSD-4-Clause, curl, ISC, other, public-domain
-libcurl4:amd64 7.81.0-1ubuntu1.30 - BSD-3-Clause, BSD-4-Clause, curl, ISC, other, public-domain
-libdb5.3:amd64 5.3.28+dfsg1-0.8ubuntu3 - BSD, Sleepycat (license text)
-libdebconfclient0:amd64 0.261ubuntu1 - public domain
-libdeflate0:amd64 1.10-2 - Expat
-libedit2:amd64 3.1-20210910-1build1 - BSD-3-clause
-libelf1:amd64 0.186-1ubuntu0.2 - GPL-2, GPL-3, LGPL-3
+libcap2:arm64 1:2.44-1ubuntu0.22.04.3 - BSD-3-clause, BSD-3-clause or GPL-2, BSD-3-clause or GPL-2+, GPL-2, GPL-2+
+libcbor0.8:arm64 0.8.0-2ubuntu1 - Apache-2.0, Expat
+libcom-err2:arm64 1.46.5-2ubuntu1.2 - HPND (license text)
+libcrypt1:arm64 1:4.4.27-1 - Public domain
+libcurl3-gnutls:arm64 7.81.0-1ubuntu1.30 - BSD-3-Clause, BSD-4-Clause, curl, ISC, other, public-domain
+libcurl4:arm64 7.81.0-1ubuntu1.30 - BSD-3-Clause, BSD-4-Clause, curl, ISC, other, public-domain
+libdb5.3:arm64 5.3.28+dfsg1-0.8ubuntu3 - BSD, Sleepycat (license text)
+libdebconfclient0:arm64 0.261ubuntu1 - public domain
+libdeflate0:arm64 1.10-2 - Expat
+libedit2:arm64 3.1-20210910-1build1 - BSD-3-clause
+libelf1:arm64 0.186-1ubuntu0.2 - GPL-2, GPL-3, LGPL-3
 liberror-perl 0.17029-1 - Artistic, Artistic or GPL-1+, GPL-1+, MIT/X11
-libev4:amd64 1:4.33-1 - BSD-2-clause, BSD-2-clause or GPL-2+, GPL-2+
-libevent-core-2.1-7:amd64 2.1.12-stable-1ubuntu0.2 - BSD-2-clause, BSD-3-clause, BSD-3-Clause~Kitware, BSL, curl, Expat, FSFUL, FSFULLR, FSFULLR-No-Warranty, GPL-2+, GPL-3+, ISC
-libexpat1:amd64 2.4.7-1ubuntu0.10 - MIT
-libext2fs2:amd64 1.46.5-2ubuntu1.2 - GPL-2, LGPL-2
-libffi8:amd64 3.4.2-4 - GPL
-libfido2-1:amd64 1.10.0-1 - BSD-2-clause, ISC, public-domain
-libfontconfig1:amd64 2.13.1-4.2ubuntu5 - HPND-sell-variant (license text)
-libfreetype6:amd64 2.11.1+dfsg-1ubuntu0.4 - BSD-3-Clause, BSL-1.0, FSFAP, FTL, GPL-2+, GPL-3+, MIT, OpenGroup-BSD-like, Public-Domain, Zlib
-libgcc-s1:amd64 12.3.0-1ubuntu1~22.04.3 - Artistic, GFDL-1.2, GPL, GPL-2, GPL-3, LGPL
-libgcrypt20:amd64 1.9.4-3ubuntu3.3 - GPL-2, LGPL
-libgd3:amd64 2.3.0-2ubuntu2.3 - BSD-3-clause, GAP~configure, GAP~Makefile.in, GD, GPL-2+, GPL-2+ with Autoconf exception, HPND, MIT, WEBP, XFIG
-libgdbm-compat4:amd64 1.23-1 - GFDL-NIV-1.3+, GPL-2+, GPL-3+
-libgdbm6:amd64 1.23-1 - GFDL-NIV-1.3+, GPL-2+, GPL-3+
-libgmp10:amd64 2:6.2.1+dfsg-3ubuntu1 - GPL, GPL-2, GPL-3, LGPL-3
-libgnutls30:amd64 3.7.3-4ubuntu1.9 - Apache-2.0, GFDL-1.3, GPL, GPL-3, LGPL, LGPL-3
-libgpg-error0:amd64 1.43-3 - BSD-3-clause, g10-permissive, GPL-3+, LGPL-2.1+, LGPL-2.1+ or BSD-3-clause
-libgpm2:amd64 1.20.7-10build1 - GPL-2.0+, GPL-3.0+
-libgssapi-krb5-2:amd64 1.19.2-2ubuntu0.12 - GPL-2
-libhogweed6:amd64 3.7.3-1build2 - Expat, GAP, GPL-2, GPL-2+, GPL-3+, GPL-3+ with Autoconf exception, LGPL-2+, LGPL-3+, LGPL-3+ or GPL-2+, public-domain
-libicu70:amd64 70.1-2 - GPL-3, MIT
-libidn2-0:amd64 2.3.2-2build1 - GPL-2+, GPL-3+, LGPL-3+, LGPL-3+ or GPL-2+, Unicode
-libjbig0:amd64 2.1-3.1ubuntu0.22.04.1 - GPL-2+
-libjpeg-turbo8:amd64 2.1.2-0ubuntu1 - LGPL-2.1
-libjpeg8:amd64 8c-2ubuntu10 - LGPL-2.1
-libjson-c5:amd64 0.15-3~ubuntu1.22.04.2 - Expat
-libk5crypto3:amd64 1.19.2-2ubuntu0.12 - GPL-2
-libkeyutils1:amd64 1.6.1-2ubuntu3 - GPL-2+, LGPL-2+
-libkrb5-3:amd64 1.19.2-2ubuntu0.12 - GPL-2
-libkrb5support0:amd64 1.19.2-2ubuntu0.12 - GPL-2
-libldap-2.5-0:amd64 2.5.20+dfsg-0ubuntu0.22.04.1 - MIT, BSD, OpenLDAP (license text)
+libev4:arm64 1:4.33-1 - BSD-2-clause, BSD-2-clause or GPL-2+, GPL-2+
+libevent-core-2.1-7:arm64 2.1.12-stable-1ubuntu0.3 - BSD-2-clause, BSD-3-clause, BSD-3-Clause~Kitware, BSL, curl, Expat, FSFUL, FSFULLR, FSFULLR-No-Warranty, GPL-2+, GPL-3+, ISC
+libexpat1:arm64 2.4.7-1ubuntu0.13 - MIT
+libext2fs2:arm64 1.46.5-2ubuntu1.2 - GPL-2, LGPL-2
+libffi8:arm64 3.4.2-4 - GPL
+libfido2-1:arm64 1.10.0-1 - BSD-2-clause, ISC, public-domain
+libfontconfig1:arm64 2.13.1-4.2ubuntu5 - HPND-sell-variant (license text)
+libfreetype6:arm64 2.11.1+dfsg-1ubuntu0.4 - BSD-3-Clause, BSL-1.0, FSFAP, FTL, GPL-2+, GPL-3+, MIT, OpenGroup-BSD-like, Public-Domain, Zlib
+libgcc-s1:arm64 12.3.0-1ubuntu1~22.04.3 - Artistic, GFDL-1.2, GPL, GPL-2, GPL-3, LGPL
+libgcrypt20:arm64 1.9.4-3ubuntu3.3 - GPL-2, LGPL
+libgd3:arm64 2.3.0-2ubuntu2.3 - BSD-3-clause, GAP~configure, GAP~Makefile.in, GD, GPL-2+, GPL-2+ with Autoconf exception, HPND, MIT, WEBP, XFIG
+libgdbm-compat4:arm64 1.23-1 - GFDL-NIV-1.3+, GPL-2+, GPL-3+
+libgdbm6:arm64 1.23-1 - GFDL-NIV-1.3+, GPL-2+, GPL-3+
+libgmp10:arm64 2:6.2.1+dfsg-3ubuntu1 - GPL, GPL-2, GPL-3, LGPL-3
+libgnutls30:arm64 3.7.3-4ubuntu1.9 - Apache-2.0, GFDL-1.3, GPL, GPL-3, LGPL, LGPL-3
+libgpg-error0:arm64 1.43-3 - BSD-3-clause, g10-permissive, GPL-3+, LGPL-2.1+, LGPL-2.1+ or BSD-3-clause
+libgpm2:arm64 1.20.7-10build1 - GPL-2.0+, GPL-3.0+
+libgssapi-krb5-2:arm64 1.19.2-2ubuntu0.12 - GPL-2
+libhogweed6:arm64 3.7.3-1build2 - Expat, GAP, GPL-2, GPL-2+, GPL-3+, GPL-3+ with Autoconf exception, LGPL-2+, LGPL-3+, LGPL-3+ or GPL-2+, public-domain
+libicu70:arm64 70.1-2ubuntu1.2 - GPL-3, MIT
+libidn2-0:arm64 2.3.2-2build1 - GPL-2+, GPL-3+, LGPL-3+, LGPL-3+ or GPL-2+, Unicode
+libjbig0:arm64 2.1-3.1ubuntu0.22.04.1 - GPL-2+
+libjpeg-turbo8:arm64 2.1.2-0ubuntu1 - LGPL-2.1
+libjpeg8:arm64 8c-2ubuntu10 - LGPL-2.1
+libjson-c5:arm64 0.15-3~ubuntu1.22.04.2 - Expat
+libk5crypto3:arm64 1.19.2-2ubuntu0.12 - GPL-2
+libkeyutils1:arm64 1.6.1-2ubuntu3 - GPL-2+, LGPL-2+
+libkrb5-3:arm64 1.19.2-2ubuntu0.12 - GPL-2
+libkrb5support0:arm64 1.19.2-2ubuntu0.12 - GPL-2
+libldap-2.5-0:arm64 2.5.20+dfsg-0ubuntu0.22.04.1 - MIT, BSD, OpenLDAP (license text)
 libldap-common 2.5.20+dfsg-0ubuntu0.22.04.1 - MIT, BSD, OpenLDAP (license text)
-liblz4-1:amd64 1.9.3-2build2 - BSD-2-clause, GPL-2, GPL-2+
-liblzma5:amd64 5.2.5-2ubuntu1.2 - Autoconf, config-h, GPL-2, GPL-2+, LGPL-2.1+, noderivs, none, PD, PD-debian, permissive-fsf, permissive-nowarranty, probably-PD
-libmaxminddb0:amd64 1.5.2-1build2 - Apache-2.0, BSD-2-clause, BSD-3-clause, BSD-4-clause, CC-BY-SA-3.0, GPL-2+
-libmd0:amd64 1.0.4-1build1 - Beerware, BSD-2-clause, BSD-2-clause-NetBSD, BSD-3-clause, BSD-3-clause-Aaron-D-Gifford, ISC, public-domain-md4, public-domain-md5, public-domain-sha1
-libmnl0:amd64 1.0.4-3build2 - GPL-2+, LGPL-2.1
-libmount1:amd64 2.37.2-4ubuntu3.6 - BSD-2-clause, BSD-3-clause, BSD-4-clause, GPL-2, GPL-2+, GPL-3+, LGPL, LGPL-2+, LGPL-2.1+, LGPL-3+, MIT, public-domain
-libmpdec3:amd64 2.5.1-2build2 - BSD, GPL-2+
-libncurses6:amd64 6.3-2ubuntu0.3 - BSD-3-clause, MIT/X11, X11
-libncursesw6:amd64 6.3-2ubuntu0.3 - BSD-3-clause, MIT/X11, X11
-libnettle8:amd64 3.7.3-1build2 - Expat, GAP, GPL-2, GPL-2+, GPL-3+, GPL-3+ with Autoconf exception, LGPL-2+, LGPL-3+, LGPL-3+ or GPL-2+, public-domain
-libnghttp2-14:amd64 1.43.0-1ubuntu0.4 - all-permissive, BSD-2-clause, Expat, GPL-3+ with autoconf exception, MIT, SIL-OFL-1.1
+liblz4-1:arm64 1.9.3-2build2 - BSD-2-clause, GPL-2, GPL-2+
+liblzma5:arm64 5.2.5-2ubuntu1.2 - Autoconf, config-h, GPL-2, GPL-2+, LGPL-2.1+, noderivs, none, PD, PD-debian, permissive-fsf, permissive-nowarranty, probably-PD
+libmaxminddb0:arm64 1.5.2-1build2 - Apache-2.0, BSD-2-clause, BSD-3-clause, BSD-4-clause, CC-BY-SA-3.0, GPL-2+
+libmd0:arm64 1.0.4-1build1 - Beerware, BSD-2-clause, BSD-2-clause-NetBSD, BSD-3-clause, BSD-3-clause-Aaron-D-Gifford, ISC, public-domain-md4, public-domain-md5, public-domain-sha1
+libmnl0:arm64 1.0.4-3build2 - GPL-2+, LGPL-2.1
+libmount1:arm64 2.37.2-4ubuntu3.6 - BSD-2-clause, BSD-3-clause, BSD-4-clause, GPL-2, GPL-2+, GPL-3+, LGPL, LGPL-2+, LGPL-2.1+, LGPL-3+, MIT, public-domain
+libmpdec3:arm64 2.5.1-2build2 - BSD, GPL-2+
+libncurses6:arm64 6.3-2ubuntu0.4 - BSD-3-clause, MIT/X11, X11
+libncursesw6:arm64 6.3-2ubuntu0.4 - BSD-3-clause, MIT/X11, X11
+libnettle8:arm64 3.7.3-1build2 - Expat, GAP, GPL-2, GPL-2+, GPL-3+, GPL-3+ with Autoconf exception, LGPL-2+, LGPL-3+, LGPL-3+ or GPL-2+, public-domain
+libnghttp2-14:arm64 1.43.0-1ubuntu0.5 - all-permissive, BSD-2-clause, Expat, GPL-3+ with autoconf exception, MIT, SIL-OFL-1.1
 libnginx-mod-http-geoip2 1.18.0-6ubuntu14.24 - BSD-2-clause, BSD-3-clause, BSD-4-clause, Expat
 libnginx-mod-http-image-filter 1.18.0-6ubuntu14.24 - BSD-2-clause, BSD-3-clause, BSD-4-clause, Expat
 libnginx-mod-http-xslt-filter 1.18.0-6ubuntu14.24 - BSD-2-clause, BSD-3-clause, BSD-4-clause, Expat
 libnginx-mod-mail 1.18.0-6ubuntu14.24 - BSD-2-clause, BSD-3-clause, BSD-4-clause, Expat
 libnginx-mod-stream 1.18.0-6ubuntu14.24 - BSD-2-clause, BSD-3-clause, BSD-4-clause, Expat
 libnginx-mod-stream-geoip2 1.18.0-6ubuntu14.24 - BSD-2-clause, BSD-3-clause, BSD-4-clause, Expat
-libnsl2:amd64 1.3.0-2build2 - BSD-3-clause, GPL-2+-autoconf-exception, GPL-2+-libtool-exception, GPL-3+-autoconf-exception, LGPL-2.1, LGPL-2.1+, MIT, permissive-autoconf-m4, permissive-autoconf-m4-no-warranty, permissive-configure, permissive-fsf, permissive-makefile-in
-libp11-kit0:amd64 0.24.0-6ubuntu0.1 - Apache-2.0, BSD-3-Clause, ISC, ISC+IBM, LGPL-2.1+, permissive-like-automake-output, same-as-rest-of-p11kit
-libpam-cap:amd64 1:2.44-1ubuntu0.22.04.3 - BSD-3-clause, BSD-3-clause or GPL-2, BSD-3-clause or GPL-2+, GPL-2, GPL-2+
+libnsl2:arm64 1.3.0-2build2 - BSD-3-clause, GPL-2+-autoconf-exception, GPL-2+-libtool-exception, GPL-3+-autoconf-exception, LGPL-2.1, LGPL-2.1+, MIT, permissive-autoconf-m4, permissive-autoconf-m4-no-warranty, permissive-configure, permissive-fsf, permissive-makefile-in
+libp11-kit0:arm64 0.24.0-6ubuntu0.1 - Apache-2.0, BSD-3-Clause, ISC, ISC+IBM, LGPL-2.1+, permissive-like-automake-output, same-as-rest-of-p11kit
+libpam-cap:arm64 1:2.44-1ubuntu0.22.04.3 - BSD-3-clause, BSD-3-clause or GPL-2, BSD-3-clause or GPL-2+, GPL-2, GPL-2+
 libpam-modules-bin 1.4.0-11ubuntu2.8 - GPL
-libpam-modules:amd64 1.4.0-11ubuntu2.8 - GPL
+libpam-modules:arm64 1.4.0-11ubuntu2.8 - GPL
 libpam-runtime 1.4.0-11ubuntu2.8 - GPL
-libpam0g:amd64 1.4.0-11ubuntu2.8 - GPL
-libpcre2-8-0:amd64 10.39-3ubuntu0.2 - BSD License, public domain
-libpcre3:amd64 2:8.39-13ubuntu0.22.04.1 - BSD License
-libperl5.34:amd64 5.34.0-3ubuntu1.10 - Artistic, Artistic or GPL-1+ or Artistic-dist, Artistic-2, Artistic-dist, BSD-3-clause, BSD-3-clause-GENERIC, BSD-3-clause-with-weird-numbering, BSD-4-clause-POWERDOG, BZIP, CC0-1.0, DONT-CHANGE-THE-GPL, Expat, Expat or GPL-1+ or Artistic, GPL-1+, GPL-1+ or Artistic, GPL-1+ or Artistic or Artistic-dist, GPL-1+ or Artistic,, GPL-2+, GPL-2+ or Artistic, GPL-3+-WITH-BISON-EXCEPTION, HSIEH-BSD, HSIEH-DERIVATIVE, LGPL-2.1, REGCOMP, REGCOMP,, RRA-KEEP-THIS-NOTICE, SDBM-PUBLIC-DOMAIN, TEXT-TABS, Unicode, ZLIB
-libpng16-16:amd64 1.6.37-3ubuntu0.7 - Apache-2.0, BSD-3-clause, BSD-like-with-advertising-clause, expat, GPL-2+, GPL-2+ or BSD-like-with-advertising-clause, libpng, libpng OR Apache-2.0 OR BSD-3-clause
-libprocps8:amd64 2:3.3.17-6ubuntu2.1 - GPL-2.0+, LGPL-2.0+, LGPL-2.1+
-libpsl5:amd64 0.21.0-1.2build2 - Chromium, MIT
-libpython3-stdlib:amd64 3.10.6-1~22.04.1 - GPL-compatible, GPL-compatible License
-libpython3.10-minimal:amd64 3.10.12-1~22.04.18 - GPL-2
-libpython3.10-stdlib:amd64 3.10.12-1~22.04.18 - GPL-2
-libpython3.10:amd64 3.10.12-1~22.04.18 - GPL-2
-libreadline8:amd64 8.1.2-1 - GFDL, GPL-3
-librtmp1:amd64 2.4+20151223.gitfa8646d.1-2build4 - GPL-2, LGPL-2.1
-libsasl2-2:amd64 2.1.27+dfsg2-3ubuntu1.2 - BSD-2-clause, BSD-2.2-clause, BSD-3-clause, BSD-3-clause-JANET, BSD-3-clause-PADL, BSD-4-clause, BSD-4-clause-UC, FSFULLR, GPL-3+, IBM-as-is, MIT-CMU, MIT-Export, MIT-OpenVision, OpenLDAP, OpenSSL, RSA-MD, SSLeay
-libsasl2-modules-db:amd64 2.1.27+dfsg2-3ubuntu1.2 - BSD-2-clause, BSD-2.2-clause, BSD-3-clause, BSD-3-clause-JANET, BSD-3-clause-PADL, BSD-4-clause, BSD-4-clause-UC, FSFULLR, GPL-3+, IBM-as-is, MIT-CMU, MIT-Export, MIT-OpenVision, OpenLDAP, OpenSSL, RSA-MD, SSLeay
-libsasl2-modules:amd64 2.1.27+dfsg2-3ubuntu1.2 - BSD-2-clause, BSD-2.2-clause, BSD-3-clause, BSD-3-clause-JANET, BSD-3-clause-PADL, BSD-4-clause, BSD-4-clause-UC, FSFULLR, GPL-3+, IBM-as-is, MIT-CMU, MIT-Export, MIT-OpenVision, OpenLDAP, OpenSSL, RSA-MD, SSLeay
-libseccomp2:amd64 2.5.3-2ubuntu3~22.04.1 - LGPL-2.1
-libselinux1:amd64 3.3-1build2 - GPL-2, LGPL-2.1
+libpam0g:arm64 1.4.0-11ubuntu2.8 - GPL
+libpcre2-8-0:arm64 10.39-3ubuntu0.2 - BSD License, public domain
+libpcre3:arm64 2:8.39-13ubuntu0.22.04.1 - BSD License
+libperl5.34:arm64 5.34.0-3ubuntu1.11 - Artistic, Artistic or GPL-1+ or Artistic-dist, Artistic-2, Artistic-dist, BSD-3-clause, BSD-3-clause-GENERIC, BSD-3-clause-with-weird-numbering, BSD-4-clause-POWERDOG, BZIP, CC0-1.0, DONT-CHANGE-THE-GPL, Expat, Expat or GPL-1+ or Artistic, GPL-1+, GPL-1+ or Artistic, GPL-1+ or Artistic or Artistic-dist, GPL-1+ or Artistic,, GPL-2+, GPL-2+ or Artistic, GPL-3+-WITH-BISON-EXCEPTION, HSIEH-BSD, HSIEH-DERIVATIVE, LGPL-2.1, REGCOMP, REGCOMP,, RRA-KEEP-THIS-NOTICE, SDBM-PUBLIC-DOMAIN, TEXT-TABS, Unicode, ZLIB
+libpng16-16:arm64 1.6.37-3ubuntu0.7 - Apache-2.0, BSD-3-clause, BSD-like-with-advertising-clause, expat, GPL-2+, GPL-2+ or BSD-like-with-advertising-clause, libpng, libpng OR Apache-2.0 OR BSD-3-clause
+libprocps8:arm64 2:3.3.17-6ubuntu2.1 - GPL-2.0+, LGPL-2.0+, LGPL-2.1+
+libpsl5:arm64 0.21.0-1.2build2 - Chromium, MIT
+libpython3-stdlib:arm64 3.10.6-1~22.04.1 - GPL-compatible, GPL-compatible License
+libpython3.10-minimal:arm64 3.10.12-1~22.04.19 - GPL-2
+libpython3.10-stdlib:arm64 3.10.12-1~22.04.19 - GPL-2
+libpython3.10:arm64 3.10.12-1~22.04.19 - GPL-2
+libreadline8:arm64 8.1.2-1 - GFDL, GPL-3
+librtmp1:arm64 2.4+20151223.gitfa8646d.1-2build4 - GPL-2, LGPL-2.1
+libsasl2-2:arm64 2.1.27+dfsg2-3ubuntu1.4 - BSD-2-clause, BSD-2.2-clause, BSD-3-clause, BSD-3-clause-JANET, BSD-3-clause-PADL, BSD-4-clause, BSD-4-clause-UC, FSFULLR, GPL-3+, IBM-as-is, MIT-CMU, MIT-Export, MIT-OpenVision, OpenLDAP, OpenSSL, RSA-MD, SSLeay
+libsasl2-modules-db:arm64 2.1.27+dfsg2-3ubuntu1.4 - BSD-2-clause, BSD-2.2-clause, BSD-3-clause, BSD-3-clause-JANET, BSD-3-clause-PADL, BSD-4-clause, BSD-4-clause-UC, FSFULLR, GPL-3+, IBM-as-is, MIT-CMU, MIT-Export, MIT-OpenVision, OpenLDAP, OpenSSL, RSA-MD, SSLeay
+libsasl2-modules:arm64 2.1.27+dfsg2-3ubuntu1.4 - BSD-2-clause, BSD-2.2-clause, BSD-3-clause, BSD-3-clause-JANET, BSD-3-clause-PADL, BSD-4-clause, BSD-4-clause-UC, FSFULLR, GPL-3+, IBM-as-is, MIT-CMU, MIT-Export, MIT-OpenVision, OpenLDAP, OpenSSL, RSA-MD, SSLeay
+libseccomp2:arm64 2.5.3-2ubuntu3~22.04.1 - LGPL-2.1
+libselinux1:arm64 3.3-1build2 - GPL-2, LGPL-2.1
 libsemanage-common 3.3-1build2 - GPL, LGPL
-libsemanage2:amd64 3.3-1build2 - GPL, LGPL
-libsepol2:amd64 3.3-1build1 - GPL, LGPL
-libsmartcols1:amd64 2.37.2-4ubuntu3.6 - BSD-2-clause, BSD-3-clause, BSD-4-clause, GPL-2, GPL-2+, GPL-3+, LGPL, LGPL-2+, LGPL-2.1+, LGPL-3+, MIT, public-domain
-libsodium23:amd64 1.0.18-1ubuntu0.22.04.1 - BSD-2-clause, CC0, GPL-2+, ISC, MIT, public-domain
-libsqlite3-0:amd64 3.37.2-2ubuntu0.8 - GPL-2+, public-domain
-libss2:amd64 1.46.5-2ubuntu1.2 - HPND (license text)
-libssh-4:amd64 0.9.6-2ubuntu0.22.04.9 - BSD-2-clause, BSD-3-clause, LGPL-2.1, LGPL-2.1+~OpenSSL, LGPL-2.1+~OpenSSL or BSD-2-clause or BSD-3-clause, public-domain
-libssl3:amd64 3.0.2-0ubuntu1.30 - Apache-2.0, Artistic, Artistic or GPL-1+, GPL-1+
-libstdc++6:amd64 12.3.0-1ubuntu1~22.04.3 - Artistic, GFDL-1.2, GPL, GPL-2, GPL-3, LGPL
-libsystemd0:amd64 249.11-0ubuntu3.23 - CC0-1.0, Expat, GPL-2, GPL-2 with Linux-syscall-note exception, GPL-2+, LGPL-2.1+, public-domain
-libtasn1-6:amd64 4.18.0-4ubuntu0.2 - GFDL-1.3, GPL-3, LGPL, LGPL-2.1
-libtiff5:amd64 4.3.0-6ubuntu0.14 - Hylafax
-libtinfo6:amd64 6.3-2ubuntu0.3 - BSD-3-clause, MIT/X11, X11
+libsemanage2:arm64 3.3-1build2 - GPL, LGPL
+libsepol2:arm64 3.3-1build1 - GPL, LGPL
+libsmartcols1:arm64 2.37.2-4ubuntu3.6 - BSD-2-clause, BSD-3-clause, BSD-4-clause, GPL-2, GPL-2+, GPL-3+, LGPL, LGPL-2+, LGPL-2.1+, LGPL-3+, MIT, public-domain
+libsodium23:arm64 1.0.18-1ubuntu0.22.04.1 - BSD-2-clause, CC0, GPL-2+, ISC, MIT, public-domain
+libsqlite3-0:arm64 3.37.2-2ubuntu0.10 - GPL-2+, public-domain
+libss2:arm64 1.46.5-2ubuntu1.2 - HPND (license text)
+libssh-4:arm64 0.9.6-2ubuntu0.22.04.9 - BSD-2-clause, BSD-3-clause, LGPL-2.1, LGPL-2.1+~OpenSSL, LGPL-2.1+~OpenSSL or BSD-2-clause or BSD-3-clause, public-domain
+libssl3:arm64 3.0.2-0ubuntu1.31 - Apache-2.0, Artistic, Artistic or GPL-1+, GPL-1+
+libstdc++6:arm64 12.3.0-1ubuntu1~22.04.3 - Artistic, GFDL-1.2, GPL, GPL-2, GPL-3, LGPL
+libsystemd0:arm64 249.11-0ubuntu3.23 - CC0-1.0, Expat, GPL-2, GPL-2 with Linux-syscall-note exception, GPL-2+, LGPL-2.1+, public-domain
+libtasn1-6:arm64 4.18.0-4ubuntu0.2 - GFDL-1.3, GPL-3, LGPL, LGPL-2.1
+libtiff5:arm64 4.3.0-6ubuntu0.15 - Hylafax
+libtinfo6:arm64 6.3-2ubuntu0.4 - BSD-3-clause, MIT/X11, X11
 libtirpc-common 1.3.2-2ubuntu0.1 - __AUTO_PERMISSIVE__, BSD-2-Clause, BSD-3-Clause, BSD-4-Clause, GPL-2, LGPL-2.1+, PERMISSIVE
-libtirpc3:amd64 1.3.2-2ubuntu0.1 - __AUTO_PERMISSIVE__, BSD-2-Clause, BSD-3-Clause, BSD-4-Clause, GPL-2, LGPL-2.1+, PERMISSIVE
-libudev1:amd64 249.11-0ubuntu3.23 - CC0-1.0, Expat, GPL-2, GPL-2 with Linux-syscall-note exception, GPL-2+, LGPL-2.1+, public-domain
-libunistring2:amd64 1.0-1 - FreeSoftware, GFDL-1.2+, GPL-2+, GPL-2+ with distribution exception, GPL-3+, GPL-3+ or GFDL-1.2+, LGPL-3+, LGPL-3+ or GPL-2+, MIT
-libutempter0:amd64 1.2.1-2build2 - LGPL-2.1
-libuuid1:amd64 2.37.2-4ubuntu3.6 - BSD-2-clause, BSD-3-clause, BSD-4-clause, GPL-2, GPL-2+, GPL-3+, LGPL, LGPL-2+, LGPL-2.1+, LGPL-3+, MIT, public-domain
-libuv1:amd64 1.43.0-1ubuntu0.1 - Apache-2.0, BSD-1-clause, BSD-2-clause, BSD-3-clause, CC-BY-4.0, Expat, GPL3+ with autoconf exception, ISC
-libwebp7:amd64 1.2.2-2ubuntu0.22.04.2 - Apache-2.0
-libx11-6:amd64 2:1.7.5-1ubuntu0.4 - MIT License
+libtirpc3:arm64 1.3.2-2ubuntu0.1 - __AUTO_PERMISSIVE__, BSD-2-Clause, BSD-3-Clause, BSD-4-Clause, GPL-2, LGPL-2.1+, PERMISSIVE
+libudev1:arm64 249.11-0ubuntu3.23 - CC0-1.0, Expat, GPL-2, GPL-2 with Linux-syscall-note exception, GPL-2+, LGPL-2.1+, public-domain
+libunistring2:arm64 1.0-1 - FreeSoftware, GFDL-1.2+, GPL-2+, GPL-2+ with distribution exception, GPL-3+, GPL-3+ or GFDL-1.2+, LGPL-3+, LGPL-3+ or GPL-2+, MIT
+libutempter0:arm64 1.2.1-2build2 - LGPL-2.1
+libuuid1:arm64 2.37.2-4ubuntu3.6 - BSD-2-clause, BSD-3-clause, BSD-4-clause, GPL-2, GPL-2+, GPL-3+, LGPL, LGPL-2+, LGPL-2.1+, LGPL-3+, MIT, public-domain
+libuv1:arm64 1.43.0-1ubuntu0.1 - Apache-2.0, BSD-1-clause, BSD-2-clause, BSD-3-clause, CC-BY-4.0, Expat, GPL3+ with autoconf exception, ISC
+libwebp7:arm64 1.2.2-2ubuntu0.22.04.2 - Apache-2.0
+libx11-6:arm64 2:1.7.5-1ubuntu0.4 - MIT License
 libx11-data 2:1.7.5-1ubuntu0.4 - MIT License
-libxau6:amd64 1:1.0.9-1build5 - HPND-sell-variant (license text)
-libxcb1:amd64 1.14-3ubuntu3 - MIT (license text)
-libxdmcp6:amd64 1:1.1.3-0ubuntu5 - HPND-sell-variant (license text)
-libxext6:amd64 2:1.3.4-1build1 - MIT, HPND-sell-variant (license text)
-libxml2:amd64 2.9.13+dfsg-1ubuntu0.14 - ISC, MIT-1
-libxmuu1:amd64 2:1.1.3-3 - MIT, HPND-sell-variant (license text)
-libxpm4:amd64 1:3.5.12-1ubuntu0.22.04.4 - MIT (license text)
-libxslt1.1:amd64 1.1.34-4ubuntu0.22.04.5 - MIT (license text)
-libxtables12:amd64 1.8.7-1ubuntu5.2 - Artistic, custom, GPL-2, GPL-2+
-libxxhash0:amd64 0.8.1-1 - BSD-2-clause, GPL-2
-libyaml-0-2:amd64 0.2.2-1build2 - Expat, permissive
-libzstd1:amd64 1.4.8+dfsg-3build1 - BSD-3-clause, Expat, GPL-2, zlib
-login 1:4.8.1-2ubuntu2.2 - GPL-2
+libxau6:arm64 1:1.0.9-1build5 - HPND-sell-variant (license text)
+libxcb1:arm64 1.14-3ubuntu3 - MIT (license text)
+libxdmcp6:arm64 1:1.1.3-0ubuntu5 - HPND-sell-variant (license text)
+libxext6:arm64 2:1.3.4-1build1 - MIT, HPND-sell-variant (license text)
+libxml2:arm64 2.9.13+dfsg-1ubuntu0.14 - ISC, MIT-1
+libxmuu1:arm64 2:1.1.3-3 - MIT, HPND-sell-variant (license text)
+libxpm4:arm64 1:3.5.12-1ubuntu0.22.04.4 - MIT (license text)
+libxslt1.1:arm64 1.1.34-4ubuntu0.22.04.5 - MIT (license text)
+libxtables12:arm64 1.8.7-1ubuntu5.2 - Artistic, custom, GPL-2, GPL-2+
+libxxhash0:arm64 0.8.1-1 - BSD-2-clause, GPL-2
+libyaml-0-2:arm64 0.2.2-1build2 - Expat, permissive
+libzstd1:arm64 1.4.8+dfsg-3build1 - BSD-3-clause, Expat, GPL-2, zlib
+login 1:4.8.1-2ubuntu2.3 - GPL-2
 logsave 1.46.5-2ubuntu1.2 - GPL-2, LGPL-2
 lsb-base 11.1.0ubuntu4 - BSD-3-clause, GPL-2
 mawk 1.3.4.20200120-3 - GPL-2
 media-types 7.0.0 - ad-hoc
 mount 2.37.2-4ubuntu3.6 - BSD-2-clause, BSD-3-clause, BSD-4-clause, GPL-2, GPL-2+, GPL-3+, LGPL, LGPL-2+, LGPL-2.1+, LGPL-3+, MIT, public-domain
-ncurses-base 6.3-2ubuntu0.3 - BSD-3-clause, MIT/X11, X11
-ncurses-bin 6.3-2ubuntu0.3 - BSD-3-clause, MIT/X11, X11
+ncurses-base 6.3-2ubuntu0.4 - BSD-3-clause, MIT/X11, X11
+ncurses-bin 6.3-2ubuntu0.4 - BSD-3-clause, MIT/X11, X11
 netbase 6.3 - GPL-2
 nginx-common 1.18.0-6ubuntu14.24 - BSD-2-clause, BSD-3-clause, BSD-4-clause, Expat
 nginx-core 1.18.0-6ubuntu14.24 - BSD-2-clause, BSD-3-clause, BSD-4-clause, Expat
 openssh-client 1:8.9p1-3ubuntu0.18 - BSD-2-clause, BSD-3-clause, Expat-with-advertising-restriction, Mazieres-BSD-style, OpenSSH, Powell-BSD-style, public-domain
-openssl 3.0.2-0ubuntu1.30 - Apache-2.0, Artistic, Artistic or GPL-1+, GPL-1+
-passwd 1:4.8.1-2ubuntu2.2 - GPL-2
+openssl 3.0.2-0ubuntu1.31 - Apache-2.0, Artistic, Artistic or GPL-1+, GPL-1+
+passwd 1:4.8.1-2ubuntu2.3 - GPL-2
 patch 2.7.6-7build2 - GPL
-perl 5.34.0-3ubuntu1.10 - Artistic, Artistic or GPL-1+ or Artistic-dist, Artistic-2, Artistic-dist, BSD-3-clause, BSD-3-clause-GENERIC, BSD-3-clause-with-weird-numbering, BSD-4-clause-POWERDOG, BZIP, CC0-1.0, DONT-CHANGE-THE-GPL, Expat, Expat or GPL-1+ or Artistic, GPL-1+, GPL-1+ or Artistic, GPL-1+ or Artistic or Artistic-dist, GPL-1+ or Artistic,, GPL-2+, GPL-2+ or Artistic, GPL-3+-WITH-BISON-EXCEPTION, HSIEH-BSD, HSIEH-DERIVATIVE, LGPL-2.1, REGCOMP, REGCOMP,, RRA-KEEP-THIS-NOTICE, SDBM-PUBLIC-DOMAIN, TEXT-TABS, Unicode, ZLIB
-perl-base 5.34.0-3ubuntu1.10 - Artistic, Artistic or GPL-1+ or Artistic-dist, Artistic-2, Artistic-dist, BSD-3-clause, BSD-3-clause-GENERIC, BSD-3-clause-with-weird-numbering, BSD-4-clause-POWERDOG, BZIP, CC0-1.0, DONT-CHANGE-THE-GPL, Expat, Expat or GPL-1+ or Artistic, GPL-1+, GPL-1+ or Artistic, GPL-1+ or Artistic or Artistic-dist, GPL-1+ or Artistic,, GPL-2+, GPL-2+ or Artistic, GPL-3+-WITH-BISON-EXCEPTION, HSIEH-BSD, HSIEH-DERIVATIVE, LGPL-2.1, REGCOMP, REGCOMP,, RRA-KEEP-THIS-NOTICE, SDBM-PUBLIC-DOMAIN, TEXT-TABS, Unicode, ZLIB
-perl-modules-5.34 5.34.0-3ubuntu1.10 - Artistic, Artistic or GPL-1+ or Artistic-dist, Artistic-2, Artistic-dist, BSD-3-clause, BSD-3-clause-GENERIC, BSD-3-clause-with-weird-numbering, BSD-4-clause-POWERDOG, BZIP, CC0-1.0, DONT-CHANGE-THE-GPL, Expat, Expat or GPL-1+ or Artistic, GPL-1+, GPL-1+ or Artistic, GPL-1+ or Artistic or Artistic-dist, GPL-1+ or Artistic,, GPL-2+, GPL-2+ or Artistic, GPL-3+-WITH-BISON-EXCEPTION, HSIEH-BSD, HSIEH-DERIVATIVE, LGPL-2.1, REGCOMP, REGCOMP,, RRA-KEEP-THIS-NOTICE, SDBM-PUBLIC-DOMAIN, TEXT-TABS, Unicode, ZLIB
+perl 5.34.0-3ubuntu1.11 - Artistic, Artistic or GPL-1+ or Artistic-dist, Artistic-2, Artistic-dist, BSD-3-clause, BSD-3-clause-GENERIC, BSD-3-clause-with-weird-numbering, BSD-4-clause-POWERDOG, BZIP, CC0-1.0, DONT-CHANGE-THE-GPL, Expat, Expat or GPL-1+ or Artistic, GPL-1+, GPL-1+ or Artistic, GPL-1+ or Artistic or Artistic-dist, GPL-1+ or Artistic,, GPL-2+, GPL-2+ or Artistic, GPL-3+-WITH-BISON-EXCEPTION, HSIEH-BSD, HSIEH-DERIVATIVE, LGPL-2.1, REGCOMP, REGCOMP,, RRA-KEEP-THIS-NOTICE, SDBM-PUBLIC-DOMAIN, TEXT-TABS, Unicode, ZLIB
+perl-base 5.34.0-3ubuntu1.11 - Artistic, Artistic or GPL-1+ or Artistic-dist, Artistic-2, Artistic-dist, BSD-3-clause, BSD-3-clause-GENERIC, BSD-3-clause-with-weird-numbering, BSD-4-clause-POWERDOG, BZIP, CC0-1.0, DONT-CHANGE-THE-GPL, Expat, Expat or GPL-1+ or Artistic, GPL-1+, GPL-1+ or Artistic, GPL-1+ or Artistic or Artistic-dist, GPL-1+ or Artistic,, GPL-2+, GPL-2+ or Artistic, GPL-3+-WITH-BISON-EXCEPTION, HSIEH-BSD, HSIEH-DERIVATIVE, LGPL-2.1, REGCOMP, REGCOMP,, RRA-KEEP-THIS-NOTICE, SDBM-PUBLIC-DOMAIN, TEXT-TABS, Unicode, ZLIB
+perl-modules-5.34 5.34.0-3ubuntu1.11 - Artistic, Artistic or GPL-1+ or Artistic-dist, Artistic-2, Artistic-dist, BSD-3-clause, BSD-3-clause-GENERIC, BSD-3-clause-with-weird-numbering, BSD-4-clause-POWERDOG, BZIP, CC0-1.0, DONT-CHANGE-THE-GPL, Expat, Expat or GPL-1+ or Artistic, GPL-1+, GPL-1+ or Artistic, GPL-1+ or Artistic or Artistic-dist, GPL-1+ or Artistic,, GPL-2+, GPL-2+ or Artistic, GPL-3+-WITH-BISON-EXCEPTION, HSIEH-BSD, HSIEH-DERIVATIVE, LGPL-2.1, REGCOMP, REGCOMP,, RRA-KEEP-THIS-NOTICE, SDBM-PUBLIC-DOMAIN, TEXT-TABS, Unicode, ZLIB
 procps 2:3.3.17-6ubuntu2.1 - GPL-2.0+, LGPL-2.0+, LGPL-2.1+
 publicsuffix 20211207.1025-1 - CC0, MPL-2.0
 python3 3.10.6-1~22.04.1 - GPL-compatible, GPL-compatible License
@@ -207,15 +207,15 @@ python3-setuptools-whl 59.6.0-1.2ubuntu0.22.04.3 - Apache-2.0
 python3-venv 3.10.6-1~22.04.1 - GPL-compatible, GPL-compatible License
 python3-wheel 0.37.1-2ubuntu0.22.04.1 - Expat, GPL-3
 python3-yaml 5.4.1-1ubuntu1 - MIT (license text)
-python3.10 3.10.12-1~22.04.18 - GPL-2
-python3.10-minimal 3.10.12-1~22.04.18 - GPL-2
-python3.10-venv 3.10.12-1~22.04.18 - GPL-2
+python3.10 3.10.12-1~22.04.19 - GPL-2
+python3.10-minimal 3.10.12-1~22.04.19 - GPL-2
+python3.10-venv 3.10.12-1~22.04.19 - GPL-2
 readline-common 8.1.2-1 - GFDL, GPL-3
 sed 4.8-1ubuntu2.1 - GPL-3
 sensible-utils 0.0.17 - All-permissive, configure, GPL-2+, installsh
 sudo 1.9.9-1ubuntu2.7 - BSD-2-Clause, BSD-3-Clause, ISC, other, Zlib
 sysvinit-utils 3.01-1ubuntu1 - GPL-2+
-tar 1.34+dfsg-1ubuntu0.1.22.04.6 - GPL-2, GPL-3
+tar 1.34+dfsg-1ubuntu0.1.22.04.7 - GPL-2, GPL-3
 tmux 3.2a-4ubuntu0.3 - BSD-2, BSD-3
 ttyd 1.6.3+20210924-1build1 - BSD-3, MIT
 tzdata 2026f-0ubuntu0.22.04.1 - public domain
@@ -230,44 +230,45 @@ vim-runtime 2:8.2.3995-1ubuntu2.36 - Apache, Apache or Expat, Artistic-1, BSD-2-
 wget 1.21.2-2ubuntu1.5 - GFDL-1.2, GPL-3
 xauth 1:1.1-1build2 - HPND-sell-variant (license text)
 xxd 2:8.2.3995-1ubuntu2.36 - Apache, Apache or Expat, Artistic-1, BSD-2-clause, BSD-3-clause, Compaq, EDL-1, Expat, Expat or GPL-2, Expat or Vim, GPL-1+, GPL-1+ or Artistic-1, GPL-2, GPL-2+, GPL-3+, LGPL-2.1+, OPL-1+, public-domain, SRA, UC, Vim, Vim-Regexp, X11, XPM
-zlib1g:amd64 1:1.2.11.dfsg-2ubuntu9.2 - Zlib
+zlib1g:arm64 1:1.2.11.dfsg-2ubuntu9.2 - Zlib
 
 # Node.js packages (npm): every package under a node_modules directory in the image, with the license its package.json declares
 @anthropic-ai/claude-agent-sdk 0.1.77 - Proprietary (Anthropic PBC, all rights reserved; the Legal Agreements at code.claude.com/docs/en/legal-and-compliance) (third-party.txt: package.json points at a file: SEE LICENSE IN README.md)
 @anthropic-ai/claude-code 2.1.327 - Proprietary (Anthropic PBC, all rights reserved; the Legal Agreements at code.claude.com/docs/en/legal-and-compliance) (third-party.txt: package.json points at a file: SEE LICENSE IN README.md)
-@anthropic-ai/claude-code-linux-x64 2.1.327 - Proprietary (Anthropic PBC, all rights reserved; the Legal Agreements at code.claude.com/docs/en/legal-and-compliance) (third-party.txt: package.json points at a file: SEE LICENSE IN LICENSE.md)
+@anthropic-ai/claude-code-linux-arm64 2.1.327 - UNKNOWN (package.json points at a file: SEE LICENSE IN LICENSE.md)
 @ast-grep/napi 0.31.1 - MIT
-@ast-grep/napi-linux-x64-gnu 0.31.1 - MIT
-@ast-grep/napi-linux-x64-musl 0.31.1 - MIT
-@better-auth/api-key 1.7.28 - MIT
-@better-auth/core 1.7.28 - MIT
-@better-auth/drizzle-adapter 1.7.28 - MIT
-@better-auth/kysely-adapter 1.7.28 - MIT
-@better-auth/memory-adapter 1.7.28 - MIT
-@better-auth/mongo-adapter 1.7.28 - MIT
-@better-auth/prisma-adapter 1.7.28 - MIT
-@better-auth/telemetry 1.7.28 - MIT
-@better-auth/utils 0.5.1 - MIT
+@ast-grep/napi-linux-arm64-gnu 0.31.1 - MIT
+@ast-grep/napi-linux-arm64-musl 0.31.1 - MIT
+@better-auth/api-key 1.7.30 - MIT
+@better-auth/core 1.7.30 - MIT
+@better-auth/drizzle-adapter 1.7.30 - MIT
+@better-auth/kysely-adapter 1.7.30 - MIT
+@better-auth/memory-adapter 1.7.30 - MIT
+@better-auth/mongo-adapter 1.7.30 - MIT
+@better-auth/prisma-adapter 1.7.30 - MIT
+@better-auth/telemetry 1.7.30 - MIT
+@better-auth/utils 0.5.2 - MIT
+@better-auth/utils 0.5.3 - MIT
 @better-fetch/fetch 1.3.3 - MIT
 @derekstride/tree-sitter-sql 0.3.11 - MIT
 @gar/promise-retry 1.0.3 - MIT
 @hono/node-server 1.19.17 - MIT
 @hono/node-server 2.1.7 - MIT
 @img/colour 1.1.0 - MIT
-@img/sharp-libvips-linux-x64 1.0.4 - LGPL-3.0-or-later
+@img/sharp-libvips-linux-arm64 1.0.4 - LGPL-3.0-or-later
 @img/sharp-libvips-linux-x64 1.3.4 - LGPL-3.0-or-later
-@img/sharp-libvips-linuxmusl-x64 1.0.4 - LGPL-3.0-or-later
+@img/sharp-libvips-linuxmusl-arm64 1.0.4 - LGPL-3.0-or-later
 @img/sharp-libvips-linuxmusl-x64 1.3.4 - LGPL-3.0-or-later
-@img/sharp-linux-x64 0.33.5 - Apache-2.0
+@img/sharp-linux-arm64 0.33.5 - Apache-2.0
 @img/sharp-linux-x64 0.35.5 - Apache-2.0
-@img/sharp-linuxmusl-x64 0.33.5 - Apache-2.0
+@img/sharp-linuxmusl-arm64 0.33.5 - Apache-2.0
 @img/sharp-linuxmusl-x64 0.35.5 - Apache-2.0
 @isaacs/fs-minipass 4.0.1 - ISC
 @isaacs/string-locale-compare 1.1.0 - ISC
 @modelcontextprotocol/sdk 1.32.2 - MIT
 @next/env 16.4.3 - MIT
-@noble/ciphers 2.4.0 - MIT
-@noble/hashes 2.4.0 - MIT
+@noble/ciphers 2.5.0 - MIT
+@noble/hashes 2.5.0 - MIT
 @npmcli/agent 5.0.2 - ISC
 @npmcli/arborist 10.0.5 - ISC
 @npmcli/config 11.2.1 - ISC
@@ -311,8 +312,9 @@ aproba 2.1.0 - ISC
 archy 1.0.0 - MIT
 balanced-match 4.0.4 - MIT
 base64-js 1.5.1 - MIT
-better-auth 1.7.28 - MIT
+better-auth 1.7.30 - MIT
 better-call 1.4.6 - MIT
+better-call 1.4.8 - MIT
 better-sqlite3 12.11.1 - MIT
 bin-links 7.0.1 - ISC
 binary-extensions 3.1.0 - MIT
@@ -343,7 +345,7 @@ cookie 0.7.2 - MIT
 cookie-signature 1.2.2 - MIT
 corepack 0.36.0 - MIT
 cors 2.8.6 - MIT
-cross-spawn 7.0.6 - MIT
+cross-spawn 7.1.2 - MIT
 cssesc 3.0.0 - MIT
 debug 4.4.3 - MIT
 decompress-response 6.0.0 - MIT
@@ -415,7 +417,7 @@ isexe 2.0.0 - ISC
 isexe 4.0.0 - BlueOak-1.0.0
 jose 6.1.3 - MIT
 jose 6.2.10 - MIT
-jose 6.2.18 - MIT
+jose 6.3.1 - MIT
 json-parse-even-better-errors 6.0.0 - MIT
 json-schema-traverse 1.0.0 - MIT
 json-schema-typed 8.0.2 - BSD-2-Clause
@@ -506,6 +508,7 @@ proxy-agent-negotiate 1.1.0 - MIT
 pump 3.0.3 - MIT
 qrcode-terminal 0.12.0 - Apache 2.0
 qs 6.17.1 - BSD-3-Clause
+qs 6.17.2 - BSD-3-Clause
 range-parser 1.2.1 - MIT
 range-parser 1.3.0 - MIT
 raw-body 3.0.2 - MIT
@@ -616,37 +619,37 @@ aiohappyeyeballs 2.7.1 - PSF-2.0
 aiohttp 3.14.5 - Apache-2.0 AND MIT
 aiosignal 1.4.0 - Apache 2.0
 alembic 1.20.1 - MIT
-altair 6.3.0 - BSD License (classifier)
+altair 6.4.0 - BSD-3-Clause
 annotated-doc 0.0.7 - MIT
 annotated-types 0.8.0 - MIT
-anthropic 2.14.0 - Apache-2.0
+anthropic 2.19.0 - Apache-2.0
 anyio 4.16.0 - MIT
 asgiref 3.13.0 - BSD-3-Clause
 asyncpg 0.32.0 - Apache-2.0
 attrs 26.1.0 - MIT
-Authlib 1.9.10 - BSD-3-Clause
+Authlib 1.9.11 - BSD-3-Clause
 autocommand 2.2.2 - LGPLv3
 backports.tarfile 1.2.0 - MIT License (classifier)
 beartype 0.23.1 - MIT
 beautifulsoup4 4.15.0 - MIT License
-boto3 1.44.13 - Apache-2.0
-botocore 1.44.13 - Apache-2.0
-cachetools 8.0.3 - MIT
+boto3 1.44.22 - Apache-2.0
+botocore 1.44.22 - Apache-2.0
+cachetools 8.0.5 - MIT
 caio 0.12.10 - Apache-2.0
 certifi 2026.11.20 - MPL-2.0
 cffi 2.1.1 - MIT-0
 charset-normalizer 3.5.3 - MIT
-claude-agent-sdk 0.2.189 - MIT
+claude-agent-sdk 0.2.190 - MIT
 click 8.5.1 - BSD-3-Clause
 cloudpickle 3.1.3 - BSD-3-Clause
 cobble 0.1.4 - BSD License (classifier)
 cohere 7.3.2 - MIT
 croniter 7.0.0 - MIT
-cryptography 50.0.2 - Apache-2.0 OR BSD-3-Clause
-cuda-bindings 13.5.0 - Apache-2.0
+cryptography 51.0.1 - Apache-2.0 OR BSD-3-Clause
+cuda-bindings 13.5.1 - Apache-2.0
 cuda-pathfinder 1.9.1 - Apache-2.0
 cuda-toolkit 13.2.2 - UNKNOWN (no license metadata)
-cyclopts 5.5.3 - Apache-2.0
+cyclopts 5.7.3 - Apache-2.0
 dateparser 1.5.1 - BSD-3-Clause
 defusedxml 0.7.1 - PSFL
 detect-installer 0.2.1 - 0BSD
@@ -657,39 +660,39 @@ einops 0.8.2 - MIT
 email-validator 2.4.0 - Unlicense
 et_xmlfile 2.0.0 - MIT
 exceptiongroup 1.3.2 - MIT License (classifier)
-fastapi 0.165.0 - MIT
+fastapi 0.166.0 - MIT
 fastapi-cli 0.0.34 - MIT
-fastapi-cloud-cli 0.28.1 - MIT
+fastapi-cloud-cli 0.29.1 - MIT
 fastar 0.12.0 - MIT
-fastavro 1.13.1 - MIT
-fastmcp 4.2.6 - Apache-2.0
-fastmcp-slim 4.2.6 - Apache-2.0
+fastavro 1.14.0 - MIT
+fastmcp 4.2.8 - Apache-2.0
+fastmcp-slim 4.2.8 - Apache-2.0
 fastuuid 0.14.0 - BSD License (classifier)
-filelock 4.3.2 - MIT
+filelock 4.4.2 - MIT
 FlashRank 0.2.10 - Apache 2.0
 flatbuffers 25.12.19 - Apache 2.0
 frozenlist 1.8.0 - Apache-2.0
 fsspec 2026.9.0 - BSD-3-Clause
 github-copilot-sdk 1.0.35 - MIT
-google-auth 2.63.1 - Apache 2.0
-google-genai 3.6.1 - Apache-2.0
+google-auth 2.63.4 - Apache 2.0
+google-genai 3.9.0 - Apache-2.0
 googleapis-common-protos 1.76.0 - Apache-2.0
 greenlet 3.3.2 - MIT AND PSF-2.0
 griffelib 2.4.1 - ISC
 h11 0.16.0 - MIT
 h2 4.4.1 - MIT
-hf-xet 1.8.0 - Apache-2.0
+hf-xet 1.8.2 - Apache-2.0
 hindsight-api 1.2.1 - MIT
 hindsight-api-slim 1.2.1 - MIT
 hpack 4.2.0 - MIT
 httpcore 1.0.9 - BSD-3-Clause
-httpcore2 2.16.2 - BSD-3-Clause
+httpcore2 2.18.1 - BSD-3-Clause
 httptools 0.9.0 - MIT
 httpx 0.29.0 - BSD-3-Clause
-httpx2 2.16.2 - BSD-3-Clause
+httpx2 2.18.1 - BSD-3-Clause
 huggingface_hub 1.33.0 - Apache-2.0
 hyperframe 6.1.0 - The MIT License (MIT)
-idna 3.20 - BSD-3-Clause
+idna 3.21 - BSD-3-Clause
 importlib_metadata 8.7.1 - Apache-2.0
 importlib_metadata 8.9.0 - Apache-2.0
 itsdangerous 2.2.0 - BSD License (classifier)
@@ -701,19 +704,19 @@ jiter 0.19.0 - MIT
 jmespath 1.1.0 - MIT
 joblib 1.6.0 - BSD-3-Clause
 joserfc 1.8.0 - BSD-3-Clause
-json_repair 0.64.9 - MIT
+json_repair 0.64.10 - MIT
 jsonref 1.1.0 - MIT
 jsonschema 4.26.0 - MIT
 jsonschema-path 0.5.0 - Apache-2.0
 jsonschema-specifications 2025.9.1 - MIT
-litellm 1.111.0 - MIT
-lxml 6.2.0 - BSD-3-Clause
+litellm 1.113.1 - MIT
+lxml 6.2.1 - BSD-3-Clause
 magika 1.0.3 - Apache-2.0
 Mako 1.4.3 - MIT
-mammoth 1.13.0 - BSD-2-Clause
+mammoth 1.13.1 - BSD-2-Clause
 markdown-it-py 4.3.0 - MIT License (classifier)
 markdownify 1.2.4 - MIT License (classifier)
-markitdown 0.1.9 - MIT
+markitdown 0.1.10 - MIT
 MarkupSafe 3.0.4 - BSD-3-Clause
 mcp 2.3.0 - MIT
 mcp-types 2.3.0 - MIT
@@ -721,7 +724,7 @@ mdurl 0.1.2 - MIT License (classifier)
 more-itertools 10.8.0 - MIT
 mpmath 1.3.0 - BSD
 multidict 7.2.1 - Apache-2.0
-narwhals 2.29.0 - MIT
+narwhals 2.31.0 - MIT
 networkx 3.7 - BSD-3-Clause
 numpy 2.5.5 - BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0
 nvidia-cublas 13.4.1.3 - LicenseRef-NVIDIA-Proprietary
@@ -736,31 +739,31 @@ nvidia-cusolver 12.2.0.11 - LicenseRef-NVIDIA-Proprietary
 nvidia-cusparse 12.7.10.12 - LicenseRef-NVIDIA-Proprietary
 nvidia-cusparselt-cu13 0.8.1 - NVIDIA Proprietary Software
 nvidia-nccl-cu13 2.30.7 - LicenseRef-NVIDIA-Proprietary
-nvidia-nvjitlink 13.5.37 - LicenseRef-NVIDIA-Proprietary
+nvidia-nvjitlink 13.5.79 - LicenseRef-NVIDIA-Proprietary
 nvidia-nvshmem-cu13 3.7.2 - LicenseRef-NVIDIA-Proprietary
 nvidia-nvtx 13.2.86 - LicenseRef-NVIDIA-Proprietary
 obstore 0.12.1 - MIT License (classifier)
 onnxruntime 1.32.0 - MIT License
-openai 3.60.0 - Apache-2.0
+openai 3.66.0 - Apache-2.0
 openapi-pydantic 0.6.0 - MIT
 openpyxl 3.1.5 - MIT
-opentelemetry-api 1.45.2 - Apache-2.0
-opentelemetry-exporter-http-transport 0.66b2 - Apache-2.0
-opentelemetry-exporter-otlp-common 0.66b2 - Apache-2.0
-opentelemetry-exporter-otlp-proto-common 1.45.2 - Apache-2.0
-opentelemetry-exporter-otlp-proto-http 1.45.2 - Apache-2.0
-opentelemetry-exporter-prometheus 0.66b2 - Apache-2.0
-opentelemetry-instrumentation 0.66b2 - Apache-2.0
-opentelemetry-instrumentation-asgi 0.66b2 - Apache-2.0
-opentelemetry-instrumentation-fastapi 0.66b2 - Apache-2.0
-opentelemetry-proto 1.45.2 - Apache-2.0
-opentelemetry-sdk 1.45.2 - Apache-2.0
-opentelemetry-semantic-conventions 0.66b2 - Apache-2.0
-opentelemetry-util-http 0.66b2 - Apache-2.0
+opentelemetry-api 1.46.1 - Apache-2.0
+opentelemetry-exporter-http-transport 0.67b1 - Apache-2.0
+opentelemetry-exporter-otlp-common 0.67b1 - Apache-2.0
+opentelemetry-exporter-otlp-proto-common 1.46.1 - Apache-2.0
+opentelemetry-exporter-otlp-proto-http 1.46.1 - Apache-2.0
+opentelemetry-exporter-prometheus 0.67b1 - Apache-2.0
+opentelemetry-instrumentation 0.67b1 - Apache-2.0
+opentelemetry-instrumentation-asgi 0.67b1 - Apache-2.0
+opentelemetry-instrumentation-fastapi 0.67b1 - Apache-2.0
+opentelemetry-proto 1.46.1 - Apache-2.0
+opentelemetry-sdk 1.46.1 - Apache-2.0
+opentelemetry-semantic-conventions 0.67b1 - Apache-2.0
+opentelemetry-util-http 0.67b1 - Apache-2.0
 orjson 3.13.0 - MPL-2.0 AND (Apache-2.0 OR MIT)
 packaging 26.3 - Apache-2.0 OR BSD-2-Clause
 packaging 26.4 - Apache-2.0 OR BSD-2-Clause
-pandas 3.1.1 - BSD-3-Clause
+pandas 3.1.2 - BSD-3-Clause
 pathable 0.6.0 - Apache-2.0
 pdfminer.six 20260107 - MIT
 pdfplumber 0.11.11 - MIT License (classifier)
@@ -768,12 +771,12 @@ pg0-embedded 0.18.1 - MIT
 pgvector 0.5.1 - MIT
 pillow 13.0.0 - MIT-CMU
 pip 22.0.2 - MIT
-platformdirs 4.14.9 - MIT
+platformdirs 4.14.10 - MIT
 platformdirs 4.4.0 - MIT
 prometheus_client 0.26.0 - Apache-2.0 AND BSD-2-Clause
 prompt_toolkit 3.0.51 - BSD License (classifier)
 propcache 0.5.4 - Apache-2.0
-protobuf 7.36.2 - 3-Clause BSD License
+protobuf 7.37.0 - BSD-3-Clause
 psycopg2-binary 2.9.13 - LGPL with exceptions
 py-key-value-aio 0.5.0 - Apache-2.0
 pyarrow 26.0.1 - Apache-2.0
@@ -782,7 +785,7 @@ pyasn1_modules 0.4.2 - BSD
 pycparser 3.12 - BSD-3-Clause
 pydantic 2.14.4 - MIT
 pydantic-extra-types 2.11.1 - MIT
-pydantic-settings 2.16.3 - MIT
+pydantic-settings 2.16.4 - MIT
 pydantic_core 2.50.5 - MIT
 pydeck 0.9.3 - Apache License 2.0
 Pygments 2.21.0 - BSD-2-Clause
@@ -798,7 +801,7 @@ pytz 2026.6 - MIT
 PyYAML 5.4.1 - MIT
 PyYAML 6.0.4 - MIT
 referencing 0.37.0 - MIT
-regex 2026.11.25 - Apache-2.0 AND CNRI-Python
+regex 2026.12.8 - Apache-2.0 AND CNRI-Python
 requests 2.34.2 - Apache-2.0
 rich 15.0.0 - MIT
 rich-rst 2.2.0 - MIT
@@ -807,17 +810,17 @@ rignore 0.8.1 - MIT
 rpds-py 2026.9.1 - MIT
 s3transfer 0.19.3 - Apache License 2.0
 safetensors 0.8.0 - Apache Software License (classifier)
-scikit-learn 1.9.1 - BSD-3-Clause
+scikit-learn 1.10.0 - BSD-3-Clause
 scipy 1.18.1 - BSD License (classifier)
 sentence-transformers 6.3.0 - Apache-2.0
-sentry-sdk 3.0.1 - MIT
+sentry-sdk 3.0.2 - MIT
 setuptools 59.6.0 - MIT License (classifier)
 setuptools 84.2.1 - MIT
 shellingham 1.5.4 - ISC License
 six 1.17.0 - MIT
 sniffio 1.3.1 - MIT OR Apache-2.0
-soupsieve 4.1.3 - MIT
-SQLAlchemy 2.0.58 - MIT
+soupsieve 4.1.4 - MIT
+SQLAlchemy 2.0.59 - MIT
 sse-starlette 3.7.1 - BSD-3-Clause
 starlette 1.10.0 - BSD-3-Clause
 streamlit 1.67.0 - Apache-2.0
@@ -839,10 +842,10 @@ typing-inspection 0.4.5 - MIT
 typing_extensions 4.16.0 - PSF-2.0
 tzdata 2026.6 - Apache-2.0
 tzlocal 5.4.5 - MIT
-uncalled-for 0.6.2 - MIT
+uncalled-for 0.6.4 - MIT
 urllib3 2.8.0 - MIT
-uvicorn 0.54.0 - BSD-3-Clause
-uvloop 0.23.0 - MIT License
+uvicorn 0.56.0 - BSD-3-Clause
+uvloop 0.24.0 - MIT License
 watchdog 7.1.1 - Apache-2.0
 watchfiles 1.3.0 - MIT
 websockets 17.4 - BSD-3-Clause
@@ -851,35 +854,35 @@ wheel 0.46.3 - MIT
 wrapt 2.5.2 - BSD-2-Clause
 wsproto 1.3.2 - MIT
 xlrd 2.0.2 - BSD
-xlsxwriter 3.3.4 - BSD-2-Clause
+xlsxwriter 3.3.5 - BSD-2-Clause
 yarl 1.25.1 - Apache-2.0
 zipp 3.23.0 - MIT
 zipp 4.1.2 - MIT
 
 # tools installed from release archives, installers, git clones, container-image exports and vendored trees (/setup/third-party.txt)
-aws-cli 2.42.5 - Apache-2.0
+aws-cli 2.43.6 - Apache-2.0
 BAAI/bge-small-en-v1.5 5c38ec7c405e - MIT
 buildctl v0.35.0 - Apache-2.0
 bun 1.4.4 - MIT
 claude-md-management@claude-plugins-official 1.0.0 - Apache-2.0
 claude-mem@thedotmack 13.39.0 - Apache-2.0
 code-review@claude-plugins-official 1.0.1 - Apache-2.0
-communication-engine 1156a40 - Apache-2.0
-context7@claude-plugins-official 0fbfda5a91f4 - Apache-2.0
+communication-engine 6faed33 - Apache-2.0
+context7@claude-plugins-official 4e594c24ccc4 - Apache-2.0
 cpython-standalone 3.14.10 - PSF-2.0
 crane 0.22.1 - Apache-2.0
-github@claude-plugins-official 0fbfda5a91f4 - Apache-2.0
+github@claude-plugins-official 4e594c24ccc4 - Apache-2.0
 gpu-cluster-basics 0.1.0 - MIT (bundled in this repository at Container-Root/opt/loglearner-packs, its LICENSE with its copyright notice kept there)
 headlamp v0.46.0 - Apache-2.0
 hindsight-ai/hs-rerank-1 6bc7caf42bfc - MIT
-hindsight-coding-agents 0.9.0 - MIT
+hindsight-coding-agents 0.9.1 - MIT
 hindsight-control-plane 1.2.1 - MIT
 issues-tracker 0.1.9 - Apache-2.0 (bundled in this repository at Container-Root/opt/issues-tracker, its LICENSE kept there)
 kubectl v1.36.6 - Apache-2.0
 kubectx 12ad6fb - Apache-2.0
 loglearner 3ab496f - MIT (bundled in this repository at Container-Root/opt/loglearner, its LICENSE with its copyright notice kept there)
 loop-deck 1.7.1+4c878e1 - MIT (bundled in this repository at Container-Root/opt/loop-deck, its LICENSE with its copyright notice kept there)
-marketplace-claude-plugins-official 0fbfda5 - Apache-2.0
+marketplace-claude-plugins-official 4e594c2 - Apache-2.0
 marketplace-omc 0564555 - MIT
 marketplace-thedotmack 13.39.0 - Apache-2.0
 nodejs v24.22.3 - MIT

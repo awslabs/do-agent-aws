@@ -58,10 +58,7 @@ fi
 # --check --reverse <patch>` succeeds only while a patch is applied). Each file holds the commits of one engine change this
 # image needs before the pin can move past it, exported with `git format-patch`; it applies with `apply --check` first and
 # fails the build loud when it does not. Delete a patch and move COMMS_ENGINE_SHA past its merge in the same commit.
-#   0001-thread-answered-at-ingest.patch - an engine change released in its v0.2.0: a message that has a thread is
-#   answered (threaded_is_answered, default on): an ask whose polled row shows a reply from someone other than the
-#   asker is tied at ingest with no replies call, and in the thread sweep any such reply answers, a question included
-#   (docs/comms/README.md "What unanswered means"). Delete it when the pin moves to v0.2.0 or later.
+#   (none at this pin: 0001-thread-answered-at-ingest.patch was removed when the pin moved to v0.2.1, which carries it)
 for PATCH in /setup/comms-patches/*.patch; do
 	[ -f "${PATCH}" ] || continue
 	if ! git -C ${COMMS_HOME} apply --check "${PATCH}"; then

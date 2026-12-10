@@ -361,7 +361,7 @@ for PATCH in "${SETUP_DIR}"/comms-patches/*.patch; do
 	git -C "${COMMS_HOME}" apply --check --reverse "${PATCH}" > /dev/null 2>&1 \
 		|| fail "engine patch $(basename "${PATCH}") is not applied on ${COMMS_HOME} (git apply --check --reverse fails): install-comms.sh did not apply it, or the pin moved under it"
 done
-[ "${N8}" -ge 1 ] || fail "no engine patch under ${SETUP_DIR}/comms-patches/ - this check expects 0001-thread-answered-at-ingest.patch until the engine pin moves past its merge"
+# no patch is expected at the v0.2.1 pin (it carries the thread-answered change); the behaviour check below still runs
 COMMS_SETTINGS=${D}/migrate-v1/settings.json python3 - << 'EOF' || fail "the thread-answered engine patch did not take effect"
 import contextlib, importlib.util, io, os, sqlite3, sys
 home = os.environ["COMMS_HOME"]

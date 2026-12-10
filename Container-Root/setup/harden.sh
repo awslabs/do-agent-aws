@@ -41,15 +41,16 @@ done
 #     (better-sqlite3) without the install script that fetches their binding. Fail loud: a move that did not happen leaves the
 #     CVE in the image, and the CVE scan's table (docs/manual/supply-chain.md "CVE scan") would show it.
 #     oh-my-claudecode: @modelcontextprotocol/sdk ^1.26 -> 1.32, and through its express the proxy-addr 2.0.8 (CVE-2026-90711
-#     CRITICAL) and body-parser 2.4.0 (HIGH) it depends on; zod stays at 3 (its fix is zod 4, outside ^3 - docs/manual/supply-chain.md "CVE scan").
+#     CRITICAL) and body-parser 2.4.0 (HIGH) it depends on, and the sdk's cross-spawn ^7.0.5 7.0.6 -> 7.1.x (CVE-2026-137199
+#     CRITICAL); zod stays at 3 (its fix is zod 4, outside ^3 - docs/manual/supply-chain.md "CVE scan").
 #     claude-mem: zod ^4.4.3 -> 4.6.x (HIGH).
 #     Both plugins are installed unconditionally (install-plugins.sh, install-claudemem.sh): a tree that is not where the cache
 #     layout puts it is a failure here, not a plugin that is off - a silent skip would leave the CVEs in the image.
 OMC_DIR=$(ls -d ${HOME}/.claude/plugins/cache/omc/oh-my-claudecode/*/ 2>/dev/null | head -1)
 [ -n "${OMC_DIR}" ] && [ -d "${OMC_DIR}/node_modules" ] \
     || { echo "harden.sh: FAILED - no oh-my-claudecode tree with node_modules under ${HOME}/.claude/plugins/cache/omc/oh-my-claudecode/ (found: ${OMC_DIR:-nothing})"; exit 1; }
-echo "Moving @modelcontextprotocol/sdk, express, proxy-addr and body-parser within their ranges: ${OMC_DIR}"
-(cd "${OMC_DIR}" && npm update --omit=dev --no-fund --no-audit --loglevel=error @modelcontextprotocol/sdk express proxy-addr body-parser) \
+echo "Moving @modelcontextprotocol/sdk, express, proxy-addr, body-parser and cross-spawn within their ranges: ${OMC_DIR}"
+(cd "${OMC_DIR}" && npm update --omit=dev --no-fund --no-audit --loglevel=error @modelcontextprotocol/sdk express proxy-addr body-parser cross-spawn) \
     || { echo "harden.sh: FAILED - the oh-my-claudecode dependencies could not be moved in ${OMC_DIR}"; exit 1; }
 CM_PIN=$(sed -n 's/^export CLAUDE_MEM_VERSION=//p' /setup/install-claudemem.sh)
 CM_DIR=${HOME}/.claude/plugins/cache/thedotmack/claude-mem/${CM_PIN}

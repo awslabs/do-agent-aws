@@ -82,9 +82,16 @@ if [ "${TRIVY:-docker}" == "docker" ]; then
 		PULL_ERR=$(docker image pull -q "${TRIVY_IMAGE}" 2>&1 > /dev/null) || { echo "scan.sh: cannot pull the scanner image ${TRIVY_IMAGE} (TRIVY_IMAGE): ${PULL_ERR##*$'\n'}" >&2; exit 3; }
 	fi
 	O=/cve
+	# The socket's group as the scanner container sees it: on Docker Desktop (macOS) the mounted socket is the VM's, root:root 660,
+	# and the host file's group (staff) does not open it; on a Linux engine both agree. A probe that answers no number (a stubbed
+	# docker) falls back to the host file's group - GNU stat, else BSD stat
+	SOCK_GID=$(docker container run --rm --entrypoint stat -v "${SOCK}:/var/run/docker.sock" "${TRIVY_IMAGE}" -c %g /var/run/docker.sock 2> /dev/null)
+	case "${SOCK_GID}" in
+		'' | *[!0-9]*) SOCK_GID=$(stat -c %g "${SOCK}" 2> /dev/null || stat -f %g "${SOCK}") ;;
+	esac
 	trivy_run()
 	{
-		docker container run --rm --name "${CONTAINER:-scan}-trivy-$$" --user "$(id -u):$(id -g)" --group-add "$(stat -c %g "${SOCK}")" \
+		docker container run --rm --name "${CONTAINER:-scan}-trivy-$$" --user "$(id -u):$(id -g)" --group-add "${SOCK_GID}" \
 			-e TRIVY_CACHE_DIR=/cache -e HOME=/tmp -e http_proxy -e https_proxy -e no_proxy \
 			-v "${SOCK}:/var/run/docker.sock" -v "${CVE_DIR_ABS}/.trivy-cache:/cache" -v "${CVE_DIR_ABS}:/cve" "${TRIVY_IMAGE}" "$@"
 	}
@@ -152,7 +159,7 @@ read -r IMAGE_ID CRIT CRIT_U HIGH HIGH_U MED MED_U LOW LOW_U UNK UNK_U TOTAL GAT
 
 # The table and the two bills of materials, converted from the report (no second walk of the image); a conversion that fails
 # fails the scan: the artifacts are what the scan is for
-TABLE_SEV=$(echo "CRITICAL,HIGH,${CVE_GATE_SEVERITY}" | tr ',' '\n' | tr -d ' \t' | tr 'a-z' 'A-Z' | awk 'NF && !seen[$0]++' | paste -sd,)
+TABLE_SEV=$(echo "CRITICAL,HIGH,${CVE_GATE_SEVERITY}" | tr ',' '\n' | tr -d ' \t' | tr 'a-z' 'A-Z' | awk 'NF && !seen[$0]++' | paste -sd, -)
 for CONV in "table --severity ${TABLE_SEV}:${SAFE}.trivy.txt" "cyclonedx:${SAFE}.cdx.json" "spdx-json:${SAFE}.spdx.json"; do
 	trivy_run convert --format ${CONV%%:*} -o "${O}/${CONV#*:}" "${O}/${SAFE}.trivy.json" > /dev/null 2>&1 \
 		|| { echo "scan.sh: FAIL - trivy convert --format ${CONV%%:*} failed for ${REPORT}" >&2; exit 3; }

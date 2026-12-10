@@ -212,7 +212,7 @@ preflight_wd_owner()
 		[ -n "${d}" ] && [ -d "${d}" ] || continue
 		other=$(find "${d}" -maxdepth 4 ! -uid "${AGENT_UID:-1000}" -print -quit 2> /dev/null)
 		if [ -n "${other}" ]; then
-			echo "${who}: WARNING - ${other} belongs to uid $(stat -c '%u' "${other}"), not the agent's ${AGENT_UID:-1000}: the agent cannot update what another uid owns under ${d} - hand it over once: sudo chown -R ${AGENT_UID:-1000}:${AGENT_GID:-1000} ${d} (docs/manual/install.md \"Container user\")"
+			echo "${who}: WARNING - ${other} belongs to uid $(stat -c '%u' "${other}" 2> /dev/null || stat -f '%u' "${other}"), not the agent's ${AGENT_UID:-1000}: the agent cannot update what another uid owns under ${d} - hand it over once: sudo chown -R ${AGENT_UID:-1000}:${AGENT_GID:-1000} ${d} (docs/manual/install.md \"Container user\")"
 			return 0
 		fi
 	done
