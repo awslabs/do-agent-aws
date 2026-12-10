@@ -102,7 +102,8 @@ RUN set -eux; \
 # windows.net) and its default embedding and reranking models (huggingface.co:
 # BAAI/bge-small-en-v1.5, hindsight-ai/hs-rerank-1 since hindsight 1.x); litellm also
 # tries its model cost map (raw.githubusercontent.com). All of it is fetched
-# here at build time. The models come as the hindsight user, into its Hugging
+# here at build time. The models come as the agent user (the owner of /home/hindsight,
+# and the user hindsight-api runs as), into the image's Hugging
 # Face cache, at pinned revisions and safetensors only; refs/main is pointed at
 # each pinned revision, because hindsight-api asks for "main". Both models are
 # then loaded once with the hub offline, as they will be in the sandbox.
@@ -116,16 +117,16 @@ RUN set -eux; \
     "${HPY}" -c 'import tiktoken; assert tiktoken.get_encoding("cl100k_base").encode("ok")'; \
     chmod -R a+rX "${TIKTOKEN_CACHE_DIR}"; \
     test -n "$(ls -A "${TIKTOKEN_CACHE_DIR}")"; \
-    runuser -u hindsight -- env HOME=/home/hindsight "${HPY}" -c 'import sys; from huggingface_hub import snapshot_download; [snapshot_download(r, revision=v, allow_patterns=["*.json", "*.txt", "model.safetensors", "1_Pooling/*"]) for r, v in (("BAAI/bge-small-en-v1.5", sys.argv[1]), ("hindsight-ai/hs-rerank-1", sys.argv[2]))]' \
+    runuser -u agent -- env HOME=/home/hindsight "${HPY}" -c 'import sys; from huggingface_hub import snapshot_download; [snapshot_download(r, revision=v, allow_patterns=["*.json", "*.txt", "model.safetensors", "1_Pooling/*"]) for r, v in (("BAAI/bge-small-en-v1.5", sys.argv[1]), ("hindsight-ai/hs-rerank-1", sys.argv[2]))]' \
         "${SBX_BGE_REVISION}" "${SBX_RERANKER_REVISION}"; \
     H=/home/hindsight/.cache/huggingface/hub; \
     for mv in "models--BAAI--bge-small-en-v1.5=${SBX_BGE_REVISION}" "models--hindsight-ai--hs-rerank-1=${SBX_RERANKER_REVISION}"; do \
         m=${mv%%=*}; v=${mv#*=}; \
-        runuser -u hindsight -- sh -c "mkdir -p '${H}/${m}/refs' && printf %s '${v}' > '${H}/${m}/refs/main'"; \
+        runuser -u agent -- sh -c "mkdir -p '${H}/${m}/refs' && printf %s '${v}' > '${H}/${m}/refs/main'"; \
         test -s "${H}/${m}/snapshots/${v}/model.safetensors"; \
         ! find "${H}/${m}/snapshots/${v}/" -name '*.bin' | grep -q .; \
     done; \
-    runuser -u hindsight -- env HOME=/home/hindsight HF_HUB_OFFLINE=1 "${HPY}" -c 'from sentence_transformers import SentenceTransformer, CrossEncoder; SentenceTransformer("BAAI/bge-small-en-v1.5"); CrossEncoder("hindsight-ai/hs-rerank-1")'
+    runuser -u agent -- env HOME=/home/hindsight HF_HUB_OFFLINE=1 "${HPY}" -c 'from sentence_transformers import SentenceTransformer, CrossEncoder; SentenceTransformer("BAAI/bge-small-en-v1.5"); CrossEncoder("hindsight-ai/hs-rerank-1")'
 ENV HF_HUB_OFFLINE=1
 
 # The do-agent-aws platform's on-switches for the sandbox target. The repository
@@ -168,7 +169,9 @@ WORKDIR /root/workspace
 # Dockerfile's last step wrote /SBOM.txt before the Docker Engine packages above
 # existed, so the kit image's copy is regenerated here and /test-sbom.sh finds
 # every installed package in it (docs/manual/supply-chain.md "Software bill of materials").
-RUN /sbom.sh
+# Root runs it over the agent's home, so the image's git checkouts there are named
+# safe for this step only, as in the repository Dockerfile.
+RUN GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*' /sbom.sh
 # The agent sbx launches for an interactive session: Claude Code with the
 # harness configuration. Scripted work uses sbx exec (to/sandbox/test/e2e.sh).
 ENTRYPOINT ["claude"]
