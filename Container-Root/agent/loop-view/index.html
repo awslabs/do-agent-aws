@@ -33,7 +33,7 @@
 </section>
 <section id="control" aria-labelledby="h-control">
 <h2 id="h-control">Control</h2>
-<p class="hint">Run next fire starts the loop with /agent/loop-start.sh: it removes the STOP flag, and the loop fires at once when it has goals; a running loop is left alone. Pause loop sets the STOP flag with /agent/loop-stop.sh: the loop halts before its next fire, and a fire in flight finishes. Each answer is the loop's state read back after the action.</p>
+<p class="hint">Run next fire starts the loop with /agent/loop-start.sh: it removes the STOP flag, and the loop fires at once when it has goals; a running loop is left alone. With no open goal in the goals file it starts nothing and says so (not a failure): a goal stated in Slack starts the loop. Pause loop sets the STOP flag with /agent/loop-stop.sh: the loop halts before its next fire, and a fire in flight finishes. Each answer is the loop's state read back after the action.</p>
 <p class="hint" id="control-off" hidden>The controls are off: set UI_LOOP_CONTROL=true in .env to run or pause the loop from here. The commands below still work.</p>
 <div class="controls" id="controls" hidden><button type="button" class="act" id="act-run" data-action="run">Run next fire</button><button type="button" class="act" id="act-pause" data-action="pause">Pause loop</button></div>
 <div class="act-result" id="act-result" role="status" aria-live="polite"></div>

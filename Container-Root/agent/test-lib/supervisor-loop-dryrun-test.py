@@ -108,12 +108,30 @@ def main(argv=None):
               rp.returncode == 0 and plan["dispatch"] == ["g1", "g2", "g3"] and plan["waiting"] == ["g4", "g5"], "dispatch=%s waiting=%s" % (plan["dispatch"], plan["waiting"]))
 
         # ---- 1. supervisor dry run on the fixture
+        import time as _t0
+        run_t0 = int(_t0.time())
         ld, rc, out, err, log = run_loop("sup")
-        would = [l for l in out.splitlines() if l.startswith("WOULD FIRE")]
+        would_full = [l for l in out.splitlines() if l.startswith("WOULD FIRE")]
+        # G133: every WOULD FIRE line ends with the fire's wall clock `deadline=<UTC> persist_by=<UTC>` (fire_deadline)
+        would = [l.split(" deadline=")[0] for l in would_full]
         check("supervisor dry run: loop.sh exits 0", rc == 0, "rc=%d err=%r" % (rc, err[-300:]))
         check("supervisor dry run: LOOP MODE supervisor logged with the settings", "LOOP MODE supervisor" in log and "max_workers=3" in log and "DRY RUN" in log, log[-400:])
         check("supervisor dry run: exactly three WOULD FIRE lines = the planner's dispatch (ids and hashes)", would == expected, "got=%s expected=%s" % (would, expected))
         check("supervisor dry run: fire numbers 1, 2, 3 (no END line in a fresh loop.log)", [l.split()[2] for l in would] == ["1", "2", "3"], str(would))
+        clocks = [re.search(r" deadline=(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) persist_by=(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)$", l) for l in would_full]
+        check("supervisor dry run (G133): every WOULD FIRE line ends with deadline=<UTC> persist_by=<UTC>", len(clocks) == 3 and all(clocks), str(would_full))
+        if clocks and all(clocks):
+            import calendar, time as _time
+            def _ep(s):
+                return calendar.timegm(_time.strptime(s, "%Y-%m-%dT%H:%M:%SZ"))
+            dls = [_ep(m.group(1)) for m in clocks]
+            pbs = [_ep(m.group(2)) for m in clocks]
+            check("supervisor dry run (G133): persist_by = deadline - 300 s (the default FIRE_PERSIST_MARGIN) on every line",
+                  all(d - p == 300 for d, p in zip(dls, pbs)), str([d - p for d, p in zip(dls, pbs)]))
+            check("supervisor dry run (G133): deadline = the fire begin + AUTONOMY_LOOP_FIRE_TIMEOUT (default 1500 s; begin within this run)",
+                  all(1500 <= d - run_t0 <= 1500 + 120 for d in dls), "deadline - run start = %s s" % [d - run_t0 for d in dls])
+            check("supervisor dry run (G133): the dry-run log lines carry the same deadline= and persist_by=",
+                  all(("deadline=%s persist_by=%s" % (m.group(1), m.group(2))) in log for m in clocks), log[-400:])
         check("supervisor dry run: the fake claude was never called", not os.path.exists(fake_log), "log exists" if os.path.exists(fake_log) else "")
         check("supervisor dry run: no FIRE BEGIN/END lines in loop.log", " BEGIN " not in log and " END rc=" not in log, log[-300:])
         check("supervisor dry run: the summary names open=6 groups=5 dispatch=g1,g2,g3 waiting=g4,g5", "open=6 groups=5 dispatch=g1,g2,g3 waiting=g4,g5 blocked=- parked=-" in log, log[-600:])
@@ -160,10 +178,15 @@ def main(argv=None):
         # ---- 4. serial mode (the default, mode unset): one serial WOULD FIRE, no planner run
         ld4, rc4, out4, err4, log4 = run_loop("serial", mode=None)
         check("serial mode (AUTONOMY_LOOP_MODE unset): `WOULD FIRE 1 mode=serial`, LOOP MODE serial, no supervisor dir, no claude call",
-              rc4 == 0 and ("WOULD FIRE 1 mode=serial goals=%s" % goals) in out4.splitlines() and "LOOP MODE serial" in log4
+              rc4 == 0 and any(l.startswith("WOULD FIRE 1 mode=serial goals=%s deadline=" % goals) for l in out4.splitlines()) and "LOOP MODE serial" in log4
               and not os.path.exists(os.path.join(ld4, "supervisor")) and not os.path.exists(fake_log) and "STOPPED reason=dry-run" in read(os.path.join(ld4, "loop.state")),
               "rc=%d out=%r log=%s" % (rc4, out4[-200:], log4[-300:]))
 
+        ser = [l for l in out4.splitlines() if l.startswith("WOULD FIRE 1 mode=serial")]
+        mser = re.search(r" deadline=(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) persist_by=(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)$", ser[0]) if ser else None
+        check("serial mode (G133): the serial WOULD FIRE line ends with deadline=<UTC> persist_by=<UTC>, 300 s apart, and the log line carries both",
+              bool(mser) and (calendar.timegm(_time.strptime(mser.group(1), "%Y-%m-%dT%H:%M:%SZ")) - calendar.timegm(_time.strptime(mser.group(2), "%Y-%m-%dT%H:%M:%SZ"))) == 300
+              and ("deadline=%s persist_by=%s" % (mser.group(1), mser.group(2))) in log4 if mser else False, str(ser))
         # ---- 5. the planner missing: LOOP MODE serial with the warning (checked at start), one serial WOULD FIRE
         ld5, rc5, out5, err5, log5 = run_loop("noplanner", extra={"SUPERVISOR_PLAN_BIN": os.path.join(d, "no-such-planner.py")})
         check("planner missing: the loop says so at start and runs serial (WOULD FIRE 1 mode=serial)",

@@ -23,10 +23,8 @@ person enables it, is where a staged reply is approved and sent. This spoke neve
 
 ## Source repository and ref
 
-- `https://github.com/dmvevents/communication-engine` — public. Ref: `1156a40`, tag `v0.1.0`: the poll / classify /
-  journal / sweep loop with a read-only Slack adapter. The gated Slack send behind the outbox, the DM answered-state and
-  the loopback Slack stub the self-test needs came with `v0.2.0`; the harness pins `v0.1.0` until its own tests and docs
-  cover that send path, so the loop's `--stub-test` does not run against this ref. The engine is cloned by the harness's own installer (`/opt/comms`, pinned by
+- `https://github.com/dmvevents/communication-engine` — public. Ref: `6faed33`, tag `v0.2.1` (the gated Slack send
+  behind the outbox, threads answered at ingest, the loopback Slack stub the self-test needs). The engine is cloned by the harness's own installer (`/opt/comms`, pinned by
   `COMMS_ENGINE_SHA`); `COMMS_ENGINE_DIR` names it to the loop.
 - The engine's contract for what a cycle does is `docs/QUICKSTART.md` steps 7 to 9 and `core/README.md` at that ref;
   the honest limits section there binds this spoke too.

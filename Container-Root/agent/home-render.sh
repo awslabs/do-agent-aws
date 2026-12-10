@@ -360,6 +360,17 @@ VERSION_LINE=$(cat /version.txt 2>/dev/null || echo "do-agent-aws")
 HARNESS_CSS=${HARNESS_CSS:-/agent/ui/harness.css}
 HARNESS_CSS_PATH=/__harness/harness.css
 HARNESS_LINK="<link rel=\"stylesheet\" href=\"${HARNESS_CSS_PATH}\">"
+# The Origin gate of one server block (H-1, cross-site WebSocket hijacking): a websocket handshake whose Origin the map
+# \$origin_refused (in the http block below) refuses answers 403 before any location runs - it never reaches ttyd
+# (/tmux/ws, the writable terminal) or any other backend's websocket, so it never gets a 101. Every server block on the home listener
+# carries it; the render stops when one does not (the check after nginx.conf is written)
+origin_gate()
+{
+	cat << EOF
+		if (\$origin_refused) { return 403; }
+EOF
+}
+
 harness_css_location()
 {
 	# the stylesheet route of one server block: the file as is, never cached (a redeploy changes it; the pages read
@@ -793,14 +804,36 @@ http {
 	map \$sync_origin \$sync_methods { default ""; "~." "GET, HEAD, OPTIONS"; }
 	map \$sync_origin \$sync_headers { default ""; "~." "Authorization, Content-Type"; }
 	map \$sync_origin \$sync_max_age { default ""; "~." "600"; }
-	# The same-origin gate (Cross-Site WebSocket Hijacking and cross-site requests): a browser sends Origin on every
-	# WebSocket handshake and on every cross-origin request, so a request whose Origin names another site than the Host
-	# it was sent to is refused with 403 on every server block below, before any upstream sees it - a page the operator
-	# visits cannot open ws://localhost:8000/tmux/ws and type into the agent's shell, or post to a UI. No Origin (curl, a
-	# CLI, a same-origin navigation) passes. The scheme is not compared, so a TLS front end before this listener keeps
-	# working; host names compare case-insensitively. The one cross-origin flow of the harness, the board's live sync
-	# (kanban.<home host> reading kanban-sync.<home host>), is admitted by \$sync_origin on that server block alone.
-	# test-origin-gate.sh proves both, and that the terminal never upgrades for a foreign Origin.
+	# The Origin gate (origin_gate, in every server block): a WEBSOCKET handshake from a page on another site is refused.
+	# A browser applies no same-origin rule to a websocket - any page the operator visited could open
+	# ws://localhost:<home port>/tmux/ws and type into the agent's shell (ttyd checked no Origin) - but it always sends
+	# the page's Origin with the handshake. \$origin_foreign reads "<Origin>|<Host>"; anything not matched is foreign
+	# (fail-closed):
+	#   - no Origin at all (curl, the in-container clients): not foreign - not a browser on another page, and the Host
+	#     allowlist (the 421 default server) and the address allowlist still apply
+	#   - the request's own origin: the Origin's host[:port] is exactly the Host header
+	#   - another route of this same listener: the Origin's host is localhost, a *.localhost name, 127.0.0.1 or [::1],
+	#     the Host is one of those too, and both carry the same port - every page on that port is served by this nginx,
+	#     so it is one of the harness's own pages (kanban.localhost's live sync on kanban-sync.localhost, a host route
+	#     linking back home). A page on another port or another site (https://evil.example, a dev server on
+	#     localhost:3000) is foreign
+	# \$origin_refused is 1 for a foreign Origin on a request that asks to upgrade (Upgrade: websocket). A plain HTTP
+	# request from another origin still reaches its route: the browser's CORS keeps the answer from that page, and the
+	# routes that act on a request (the knowledge import, the sign-ins, the chat send box, the tmux-agent dashboard)
+	# keep their own Origin checks and their own refusal pages
+	map "\$http_origin|\$http_host" \$origin_foreign {
+		default 1;
+		"~^\|" 0;
+		"~*^https?://([^/|]+)\|\1\$" 0;
+		"~*^https?://([a-z0-9-]+\.)*(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+|)\|([a-z0-9-]+\.)*(localhost|127\.0\.0\.1|\[::1\])\3\$" 0;
+	}
+	map "\$origin_foreign|\$http_upgrade" \$origin_refused {
+		default 0;
+		"~^1\|." 1;
+	}
+	# \$foreign_origin is 1 for any request whose Origin is not this exact Host (no Origin is fine); the server and
+	# location gates refuse it with a 403. \$sync_foreign_origin relaxes that for the live-sync route alone: a foreign
+	# Origin is admitted there when \$sync_origin matched it.
 	map "\$http_origin|\$http_host" \$foreign_origin {
 		default 1;
 		"~^\|" 0;
@@ -882,7 +915,7 @@ cat << EOF
 	server {
 		listen ${UI_LISTEN_HOST}:${UI_PORT_HOME} default_server;
 		server_name _;
-		if (\$foreign_origin) { return 403; }
+		$(origin_gate)
 		return 421;
 	}
 
@@ -891,6 +924,7 @@ cat << EOF
 		server_name localhost 127.0.0.1 [::1] ${UI_HOME_HOSTNAMES};
 		if (\$foreign_origin) { return 403; }
 		set \$proxy_upstream_host \$http_host;
+$(origin_gate)
 $(harness_css_location)
 
 		location / {
@@ -1217,6 +1251,7 @@ cat << EOF
 		set \$plane_board ${PLANE_URL};
 		# Plane's own upload limit (FILE_SIZE_LIMIT, 5 MB) with headroom
 		client_max_body_size 6m;
+$(origin_gate)
 $(harness_css_location)
 		location / {
 			proxy_pass \$plane_board;
@@ -1266,6 +1301,7 @@ cat << EOF
 		server_name board.localhost;
 		if (\$foreign_origin) { return 403; }
 		set \$proxy_upstream_host \$http_host;
+$(origin_gate)
 $(harness_css_location)
 		location / {
 			limit_except GET { deny all; }
@@ -1297,6 +1333,7 @@ cat << EOF
 		set \$proxy_upstream_host \$http_host;
 		client_max_body_size $((10#${FILES_MAX_UPLOAD_MB} + 1))m;
 		proxy_request_buffering off;
+$(origin_gate)
 $(harness_css_location)
 		location / {
 			limit_except GET HEAD PUT POST { deny all; }
@@ -1320,6 +1357,7 @@ cat << EOF
 		server_name hindsight.localhost;
 		if (\$foreign_origin) { return 403; }
 		set \$proxy_upstream_host \$http_host;
+$(origin_gate)
 $(harness_css_location)
 		location / {
 			proxy_pass http://127.0.0.1:${UI_PORT_HINDSIGHT_UI};
@@ -1342,6 +1380,7 @@ cat << EOF
 		server_name kanban.localhost;
 		if (\$foreign_origin) { return 403; }
 		set \$proxy_upstream_host \$http_host;
+$(origin_gate)
 $(harness_css_location)$(relay_location)
 		resolver ${KANBAN_RESOLVER} valid=10s ipv6=off;
 		set \$kanban_board ${KANBAN_BOARD_URL};
@@ -1392,6 +1431,7 @@ $(host_redirect_rules "${KANBAN_BOARD_PORT}")
 		server_name kanban-sync.localhost;
 		if (\$sync_foreign_origin) { return 403; }
 		set \$proxy_upstream_host \$http_host;
+$(origin_gate)
 $(harness_css_location)
 		resolver ${KANBAN_RESOLVER} valid=10s ipv6=off;
 		set \$kanban_board ${KANBAN_BOARD_URL};
@@ -1432,6 +1472,7 @@ cat << EOF
 		server_name kanban.localhost;
 		if (\$foreign_origin) { return 403; }
 		set \$proxy_upstream_host \$http_host;
+$(origin_gate)
 $(harness_css_location)
 		include ${HOME_DIR}/runner-harness.conf;
 		location / {
@@ -1456,6 +1497,7 @@ cat << EOF
 		server_name vk-runner.localhost;
 		if (\$foreign_origin) { return 403; }
 		set \$proxy_upstream_host \$http_host;
+$(origin_gate)
 $(harness_css_location)
 		include ${HOME_DIR}/runner-harness.conf;
 		location / {
@@ -1492,6 +1534,7 @@ cat << EOF
 		server_name claude-mem.localhost;
 		if (\$foreign_origin) { return 403; }
 		set \$proxy_upstream_host \$http_host;
+$(origin_gate)
 $(harness_css_location)
 		location / {
 			proxy_pass http://127.0.0.1:${UI_PORT_CLAUDE_MEM};
@@ -1520,6 +1563,7 @@ cat << EOF
 		server_name loglearner.localhost;
 		if (\$foreign_origin) { return 403; }
 		set \$proxy_upstream_host \$http_host;
+$(origin_gate)
 $(harness_css_location)
 $(memory_api_locations badge-host-rule.conf get-only)
 		location / {
@@ -1550,6 +1594,7 @@ cat << EOF
 		server_name chat.localhost;
 		if (\$foreign_origin) { return 403; }
 		set \$proxy_upstream_host \$http_host;
+$(origin_gate)
 $(harness_css_location)
 		client_max_body_size 64k;
 		location / {
@@ -1573,6 +1618,7 @@ cat << EOF
 		server_name loop-deck.localhost;
 		if (\$foreign_origin) { return 403; }
 		set \$proxy_upstream_host \$http_host;
+$(origin_gate)
 $(harness_css_location)
 		# history.jsonl, on the Deck's static allowlist, appears with the first run record: harness mode writes no history
 		# for zero runs, so on a fresh harness the page's request for it read 404. Proxied while out/ has it, an empty
@@ -1643,6 +1689,7 @@ cat << EOF
 		server_name loop.localhost;
 		if (\$foreign_origin) { return 403; }
 		set \$proxy_upstream_host \$http_host;
+$(origin_gate)
 $(harness_css_location)
 		location / {
 			limit_except GET { deny all; }
@@ -1676,6 +1723,14 @@ cat << EOF
 }
 EOF
 } > "${HOME_DIR}/nginx.conf"
+# Every server block carries the Origin gate (origin_gate above): a server block added without it would serve a
+# cross-site websocket again, so the render stops instead of starting that listener
+GATE_SERVERS=$(grep -cE '^[[:space:]]*server[[:space:]]*\{' "${HOME_DIR}/nginx.conf")
+GATE_GATES=$(grep -cF 'if ($origin_refused) { return 403; }' "${HOME_DIR}/nginx.conf")
+if [ "${GATE_SERVERS}" -lt 1 ] || [ "${GATE_SERVERS}" != "${GATE_GATES}" ]; then
+	echo "home-render: ERROR - ${GATE_GATES} Origin gate(s) for ${GATE_SERVERS} server block(s) in ${HOME_DIR}/nginx.conf; every server block needs \$(origin_gate)" >&2
+	exit 1
+fi
 
 # ---------------------------------------------------------------- home page
 # Tiles are rendered from the same flags as the location blocks above. An enabled tile
@@ -2063,6 +2118,20 @@ else
 	START_HOW='add a goal to <code>/wd/goals/GOALS.md</code> (the Guide shows the format)'
 fi
 
+# "Why this matters" below the tiles: the measured examples in /knowledge/evidence/why.json, rendered by
+# /agent/why-render.py, which checks every number against the battery results file beside it
+# (/knowledge/evidence/results.json). On any problem (a missing field, a number the results do not hold) the
+# section is left out and one line says why: the home page never shows an unmeasured number.
+WHY_JSON=${WHY_JSON:-/knowledge/evidence/why.json}
+WHY_RENDER=${WHY_RENDER:-$(dirname "$0")/why-render.py}
+WHY_HTML=""
+if [ -f "${WHY_JSON}" ]; then
+	if ! WHY_HTML=$(python3 "${WHY_RENDER}" --json "${WHY_JSON}" 2> "${HOME_DIR}/why-render.log"); then
+		echo "home-render: the Why this matters section is left out: $(head -1 "${HOME_DIR}/why-render.log")"
+		WHY_HTML=""
+	fi
+fi
+
 # The strip's promise follows the loop's autostart gate - the shared decision in slack-gates.sh (AUTONOMY_LOOP=true on,
 # false off, auto or unset on only while Slack is configured): a loop that will not run is not promised a fire, the page
 # says what turns it on instead
@@ -2175,11 +2244,32 @@ section.north-star p.ns-legend, section.north-star p.ns-links { font-size: 12px;
 @media (max-width: 700px) {
 	section.north-star table.ns-table td { white-space: normal; }
 }
+/* "Why this matters": the harness stylesheet's tokens (docs/UI-STYLE.md) - every colour one of them; the lift is a number in
+   the text token (a status step colours shapes and rules only) */
+section.why { margin: 0 var(--hs-space-4) 22px; padding: var(--hs-space-3) 18px; background: var(--hs-surface); border: 1px solid var(--hs-border); border-radius: var(--hs-radius); }
+section.why h2 { margin: 0 0 6px; font-size: 18px; }
+section.why p { margin: 6px 0; color: var(--hs-fg); overflow-wrap: anywhere; }
+section.why .why-delivery { color: var(--hs-muted); font-size: 13px; }
+ul.why-examples { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 12px; padding: 0; margin: 10px 0 0; }
+li.why-ex, li.why-ev { background: var(--hs-bg); border: 1px solid var(--hs-border); border-radius: var(--hs-radius); padding: 10px 12px; }
+li.why-ex .k, li.why-ev .k { display: block; font-size: 12px; font-weight: 600; color: var(--hs-muted); text-transform: uppercase; letter-spacing: .04em; }
+/* evidence-backed rules: no number to show, so no stat line; a dashed edge marks them as unmeasured */
+li.why-ev { border-style: dashed; }
+li.why-ev .why-area .k { color: var(--hs-fg); }
+li.why-ev .why-basis { font-size: 13px; color: var(--hs-muted); }
+section.why h3.why-ev-h { margin: 18px 0 4px; font-size: 15px; }
+section.why .why-ev-lead { color: var(--hs-muted); font-size: 13px; }
+li.why-ex .why-num { border-left: 4px solid var(--hs-ok); padding-left: 10px; }
+li.why-ex .why-num .v { display: block; font-size: 22px; font-weight: 700; color: var(--hs-fg); }
+li.why-ex .why-num .d { font-size: 13px; color: var(--hs-muted); }
+li.why-ex .why-num.ns { border-left-color: var(--hs-border); }
+li.why-ex .why-num.ns .v { color: var(--hs-muted); }
 @media (max-width: 600px) {
 	section.north-star { margin: 4px 16px 16px; padding: 12px; }
 	ul.tiles { gap: 10px; padding: 14px 16px; }
 	section.start, h2.group { margin-left: 16px; margin-right: 16px; }
 	footer { padding: 8px 16px 20px; }
+	section.why { margin: 0 16px 18px; padding: 12px; }
 }
 </style>
 </head>
@@ -2215,6 +2305,7 @@ ${TILES_ADMIN}
 ${AGENTS_HTML}
 ${OTHER_HTML}
 ${NORTH_STAR_HTML}
+${WHY_HTML}
 </main>
 <footer>${VERSION_LINE} &middot; <a href="/guide/">Guide</a> &middot; <a href="/guide/manual/ui/#home-page-and-reverse-proxy">Manual: Home page and reverse proxy</a> &middot; <a href="/guide/manual/ui/#harness-uis">Harness UIs</a> &middot; <a href="https://github.com/awslabs/do-agent-aws" target="_blank" rel="noopener">GitHub (access required)</a></footer>
 <script>
@@ -2453,6 +2544,10 @@ document.querySelectorAll('li.tile[data-host], .start a[data-host]').forEach(fun
 document.querySelectorAll('li.tile[data-host][data-path]').forEach(function (el) {
   el.querySelector('a').href = location.protocol + '//' + el.dataset.host + '.localhost:' + (location.port || 80) + el.dataset.path;
 });
+// the "Why this matters" link to Learned rules, completed the same way as the host tiles
+document.querySelectorAll('a.why-ml[data-host]').forEach(function (a) {
+  a.href = location.protocol + '//' + a.dataset.host + '.localhost:' + (location.port || 80) + (a.dataset.path || '/');
+});
 sweep();
 memoryState();
 spokes();
@@ -2606,6 +2701,7 @@ README_MD=${README_MD:-/docs/README.md}
 # the North Star register (docs/NORTH-STAR.md), which the home page's North Star section links: served here like the
 # README, offline and at the version this image was built from
 NORTH_STAR_MD=${NORTH_STAR_MD:-/docs/NORTH-STAR.md}
+GA_RELEASE_MD=${GA_RELEASE_MD:-/docs/GA-RELEASE.md}
 # the agent stack (docs/AGENT-STACK.md) and how its agents talk (docs/INTER-AGENT-MESSAGING.md), which the Guide links
 AGENT_STACK_MD=${AGENT_STACK_MD:-/docs/AGENT-STACK.md}
 MESSAGING_MD=${MESSAGING_MD:-/docs/INTER-AGENT-MESSAGING.md}
@@ -2649,6 +2745,7 @@ done
 mkdir -p "${HOME_DIR}/site/guide/north-star" "${HOME_DIR}/site/guide/agent-stack" "${HOME_DIR}/site/guide/messaging" \
 	"${HOME_DIR}/site/guide/knowledge-sharing"
 render_doc "${NORTH_STAR_MD}" "${HOME_DIR:?}/site/guide/north-star/index.html" "North Star" "what the harness must do, as rows a named check can fail"
+render_doc "${GA_RELEASE_MD}" "${HOME_DIR:?}/site/guide/ga-release/index.html" "GA release" "what blocks the release, and what is done"
 render_doc "${AGENT_STACK_MD}" "${HOME_DIR:?}/site/guide/agent-stack/index.html" "The agent stack" "the hub, the supervisor and the spokes: what each one is, keeps, writes and talks about"
 render_doc "${MESSAGING_MD}" "${HOME_DIR:?}/site/guide/messaging/index.html" "How the agents talk" "session-to-session messages, the journal, and what proves them"
 render_doc "${KNOWLEDGE_SHARING_MD}" "${HOME_DIR:?}/site/guide/knowledge-sharing/index.html" "Sharing knowledge between harnesses" "export and import on the Knowledge transfer page, and one pack a group of harnesses loads"

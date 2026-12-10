@@ -79,8 +79,8 @@ seconds.
 
 * **Documented and offline-verified only.** The engine's email adapter is proven by its own
   offline test suite against scripted IMAP conversations; its docs state plainly that it has
-  not run against a live server as part of the engine's own verification, and it has not been
-  run against one here either. Your `core.doctor` run in step 4 is the live
+  not run against a live server as part of the engine's own verification, and we have no
+  mailbox credential here to change that. Your `core.doctor` run in step 4 is the live
   verification, on your own mailbox.
 * No OAuth2, no IDLE (see above); servers that throttle or refuse LOGIN surface through the
   health check, not a rate-limit dialect.

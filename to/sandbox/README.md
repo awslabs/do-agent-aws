@@ -1,11 +1,23 @@
 # to/sandbox - the harness in a Docker Sandbox
 
-**Status: the kit builds and `sbx create` creates the sandbox on a KVM host; `e2e.sh --local` last
-passed on 2026-10-13, on a revision of the harness before its public release; not run in the cloud.**
-- **Last PASS:** 2026-10-13, sbx 0.47.0, an EC2 m8i.2xlarge with KVM (Ubuntu 24.04). Every layer
-  passed, the agent layer included, under the deny-all preset with the model credential described
-  below (an Amazon Bedrock API key the sandbox proxy injects, "Model credential"): the harness suite
-  13/13, and the agent's report verified with 15 checks on the pinned Sonnet model.
+**Status, 2026-10-15: the kit builds from main again and `sbx create` creates the sandbox on a
+KVM host; `e2e.sh --local` last passed at main 3defadd on 2026-10-13; not run in the cloud.**
+- **2026-10-15:** the kit had stopped building from main. The Dockerfile had started to COPY
+  README.md and docs/ files that render.sh did not stage, so the kit image came out empty and sbx
+  reported only "conformance: ... no /etc/passwd ... /bin/sh is missing". render.sh now stages every
+  COPY/ADD source (test1 check 2), and `sbx create` built the kit from main and created the sandbox.
+  The end-to-end test has not been re-run on main since 2026-10-13.
+- **Last PASS:** commit 3defadd (main, the merge of #28), sbx 0.47.0, an EC2 m8i.2xlarge with
+  KVM (Ubuntu 24.04), 2026-10-13. Every layer passed, the agent layer included, under the
+  deny-all preset with the model credential described below (an Amazon Bedrock API key the
+  sandbox proxy injects, "Model credential"): the harness suite 13/13, and the agent's report
+  verified with 15 checks on the pinned Sonnet model. Its `summary.json` is in that run's
+  `--out` directory, `e2e-local-20261013T015034Z/`.
+- That run needed one manual step: a long request to sbx's kit registry, so that sbx could
+  finish copying the new build in (93 s). The `e2e.sh` here waits for that copy itself ("Local
+  sandboxes").
+- **Earlier PASSes:** 2026-10-08, at bb95419 and at 2a7c12c (harness 12/12). `docs/STATUS.md`
+  has their evidence.
 - **Untried:** an interactive `sbx run` session, and the cloud path.
 
 [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) run an agent in a microVM, on a
@@ -473,6 +485,45 @@ through the sandbox's proxy: a dry run creates no sandbox, and it says so (`DRY_
 Bedrock access from inside the sandbox was NOT verified`). Only a real run's harness test3 and
 agent layer verify that.
 
+## Automatic secret setup with `TO=sandbox`
+
+When you run `./run.sh` with `TO=sandbox` in `.env.local`, the script automatically configures
+sbx secrets from your environment variables. This eliminates the need to manually run
+`sbx secret set` commands before each sandbox creation.
+
+**How it works:**
+
+1. Before `sbx create`, `run.sh` calls `to/sandbox/setup-secrets.sh` to configure secrets
+2. The script detects credential environment variables (e.g., `AWS_BEARER_TOKEN_BEDROCK`)
+3. For each detected credential, it creates a secure token provider script in
+   `~/.local/share/sbx-bedrock/token-${SANDBOX_NAME}.sh`
+4. It configures the sbx secret to call this script with `--refresh 55m`
+5. When you run `./stop.sh`, `cleanup-secrets.sh` removes the token provider scripts
+
+**Supported credentials:**
+
+- **bedrock**: Set `AWS_BEARER_TOKEN_BEDROCK` in `.env.local` to your bearer token
+  (e.g., `export AWS_BEARER_TOKEN_BEDROCK=ABSK...`). The script automatically configures
+  the sandbox-scoped `bedrock` secret before create.
+
+**Example `.env.local`:**
+
+```bash
+export TO=sandbox
+export AWS_BEARER_TOKEN_BEDROCK=<bedrock_key>=
+```
+
+Then simply:
+
+```bash
+./run.sh    # Secrets are configured automatically before sbx create
+./stop.sh   # Token scripts are cleaned up after sbx rm
+```
+
+**Manual override:** If you prefer the manual approach (using `bedrock-token.sh` with
+AWS profiles), set `AWS_BEARER_TOKEN_BEDROCK=proxy-managed` or leave it unset. The
+automatic setup only activates when the variable contains an actual token value.
+
 ## Model credential (Amazon Bedrock)
 
 Claude Code in the sandbox calls Amazon Bedrock with a short-term Bedrock API key that never
@@ -846,7 +897,8 @@ hindsight-api under a login shell (so it sources `/etc/sandbox-persistent.sh`) b
   instead. A local `sbx env plan` needs no sign-in while the local daemon runs
   (`sbx daemon start -d`; without it sbx 0.47.0 answers "not signed in"), and test1.sh then
   runs it on `sbxenv.yaml`; `sbx --cloud env plan` needs sign-in.
-- The harness's web UIs are not started in a sandbox (nothing is published), and Slack,
+- The harness's web UIs start in a sandbox; `./run.sh` publishes only the home page
+  (`PORT_EXTERNAL_HOME`, loopback) for a local sandbox, and a cloud sandbox publishes nothing. Slack,
   comms watchers and the autonomy loop stay off unless enabled for a run; their hosts are not
   in the allowlist.
 - Several harness tests call stub servers on `127.0.0.1`. `e2e.sh` appends `localhost` and

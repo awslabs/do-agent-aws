@@ -50,7 +50,7 @@ Then `Read shot.png` and WRITE DOWN what you see vs the acceptance criteria.
 - **Archive the PNGs** with the card/state dir — screenshots are the durable visual
   evidence a later session can re-read.
 - **Codify after the first manual pass**: promote the checks into a repo harness
-  (for example a `tests/ui-acceptance.py` behind an opt-in SMOKE_UI=1 gate) so CI
+  (see `k8s-cluster-lock/tests/ui-acceptance.py`, SMOKE_UI=1 gate, 7 criteria) so CI
   re-runs the machine layers; the vision pass re-runs whenever a Claude reads the shots.
 - Loopback UIs need no auth juggling — run the browser ON the host, target 127.0.0.1.
   For login walls (Plane), fill the real form from the out-of-band creds file.

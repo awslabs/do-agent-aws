@@ -142,6 +142,9 @@ spec:
           value: "${AUTONOMY_LOOP_GOALS}"
         - name: AUTONOMY_LOOP_FIRE_TIMEOUT
           value: "${AUTONOMY_LOOP_FIRE_TIMEOUT}"
+        # the oh-my-claudecode hooks a headless call runs without (see .env HEADLESS_SKIP_HOOKS)
+        - name: HEADLESS_SKIP_HOOKS
+          value: "${HEADLESS_SKIP_HOOKS}"
         - name: AUTONOMY_LOOP_CLAUDE_OPTS
           value: "${AUTONOMY_LOOP_CLAUDE_OPTS}"
         - name: AUTONOMY_LOOP_OPTS_CHECK
@@ -230,7 +233,13 @@ spec:
           value: "${SLACK_CHAT_POLL_INTERVAL}"
         - name: SLACK_CHAT_TIMEOUT
           value: "${SLACK_CHAT_TIMEOUT}"
-        # Harness UI settings (see .env and docs/manual/ui.md "Harness UIs")
+        - name: SLACK_CHAT_INTAKE_BACKGROUND
+          value: "${SLACK_CHAT_INTAKE_BACKGROUND}"
+        - name: SLACK_CHAT_MAX_SESSIONS
+          value: "${SLACK_CHAT_MAX_SESSIONS}"
+        - name: SLACK_CHAT_ACK
+          value: "${SLACK_CHAT_ACK}"
+        # Harness UI settings (see .env and README.md "Harness UIs")
         - name: UI_START
           value: "${UI_START}"
         - name: UI_HEADLAMP

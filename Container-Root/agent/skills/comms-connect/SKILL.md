@@ -20,7 +20,7 @@ This harness reaches Slack and Telegram in three separate ways. Find out which o
 |---|---|---|---|
 | **Agent Slack** (`/agent/slack-watch.sh`, `slack-chat.sh`, `slack-post.sh`) | the agent reads the channels in `SLACK_CHANNELS`, answers a question asked there, takes a goal from a thread | a Slack app's **bot** token (`xoxb-`) in `SLACK_BOT_TOKEN` | only with the `chat:write` scope and the post gate on, and only into `SLACK_CHANNELS` |
 | **Conversations spoke** (tmux session `conversations`) | triages those channels and **stages** `[AGENT]` replies for a human to send | the same bot token and channels | never - it stages only |
-| **Comms dashboard watchers** (the Conversations tile, `/opt/comms`) | lists Slack channels and a Telegram chat on one page | the variable *names* in `COMMS_ENV_NAMES`, the values in the host shell | never - the live adapters have no send path |
+| **Comms dashboard watchers** (the Conversations tile, `/opt/comms`) | lists Slack channels and a Telegram chat on one page | the variable *names* in `COMMS_ENV_NAMES`, the values in the host shell | only when a person clicks Send on a staged draft (Slack, bot token); the other live adapters have no send path |
 
 Telegram push notifications to a phone from Claude Code itself (session ended, needs input) are a fourth thing,
 outside the harness - see "Telegram notifications" at the end.
@@ -58,6 +58,8 @@ Name what is missing and pick up at that step.
    - **answering**: uncomment `chat:write` in the manifest before creating the app (or add it later and reinstall), or
    - **read-only**: put `export SLACK_POST_ENABLED=false` and `export SLACK_CHAT_ENABLED=false` in `.env.local`.
    Otherwise every answer the agent tries fails with `missing_scope`.
+   Optional, for an answering install: uncomment `reactions:write` too and the responder acknowledges each message with an
+   eyes reaction instead of a one-line `Got it HH:MMZ` thread reply (`SLACK_CHAT_ACK=auto` picks whichever the token allows).
 3. **Install to Workspace.** On a company workspace an admin may have to approve the app first; that is the person's
    request to make, not a step to work around.
 4. Copy the **Bot User OAuth Token** (`xoxb-...`) - the person keeps it; it goes in the next step, not into this chat.
@@ -124,24 +126,25 @@ Telegram's `sendMessage` with a bot token and chat id from the steps above (oh-m
 a session there is a Telegram channel plugin in the official Claude Code plugin marketplace. Neither is part of this
 harness, and its doctor checks neither.
 
-## Other ways (outside this harness)
+## Other ways (outside this harness) - how the team's own agents do it today
 
-When the person asks about other ways to connect an agent to Slack or Telegram, or wants one of these instead:
+When the person asks how the agents they already work with talk to Slack or Telegram, or wants one of these instead:
 
-1. **Claude Code + a Slack MCP server on a laptop**. An MCP server registered in
+1. **Claude Code + a Slack MCP server on a laptop** (how it runs on a teammate's Mac). An MCP server registered in
    `~/.claude.json` (`claude mcp add`, stdio) gives a Claude Code session tools to read a channel or DM, search, react
    and send. It runs on a **user** token, so it reads everything the person can read, with no app approval, and posts
    *as the person*. Keep the token in a mode-600 env file the wrapper sources, never inline in the wrapper; send only
    to DMs agreed for it, each message prefixed `[AGENT]` so readers (and the agent itself, which would otherwise re-read
-   its own posts as commands) can tell them apart.
-2. **A polling loop on a server**. A cron job every few minutes reads
+   its own posts as commands) can tell them apart. Browser-session tokens (`xoxc-` + the `d` cookie) also work for
+   workspaces a user token cannot see, but they rotate and scripted use can end the browser session - a last resort.
+2. **A polling loop on a server** (how the fleet host answers its owner's teammate). A cron job every few minutes reads
    one DM with `conversations.history`, hands each new ask to a headless `claude -p` with the rules in its prompt, and
    answers through one helper that enforces the `[AGENT]` prefix, claims each ask in a file (no double answers),
    checks that no newer message arrived, and reads its post back. It posts only to that DM; anything for a shared or
    customer channel is staged for a human to send. Same user-token caveats as 1.
 3. **This harness's Slack app** (Steps 1-3 above) - the supported way: a bot identity, only the channels it was invited
    to, posting only with `chat:write` and the post gate, and the conversations spoke staging rather than sending.
-4. **Telegram as a two-way bridge on a server**. A small service on
+4. **Telegram as a two-way bridge on a server** (how the fleet host reaches its owner's phone). A small service on
    localhost holds the bot token and an allow-list of Telegram user ids; sessions send through a script that signs
    each request, and inbound messages land in a queue file that sessions pull. One reader per bot token.
 5. **Telegram for this harness's dashboard, and notifications** - the two Telegram sections above.

@@ -1,19 +1,31 @@
-# Runtime state
+# Agent state persisted from the container through the agent-state mounts declared in .env
 wd/
+# Upstream vibe-kanban checkout the kanban board server image is built from (kanban.sh build)
+/kanban/src/
+# Autonomy loop goals and state, kept on the /wd volume (see .env AUTONOMY_LOOP)
 /goals/
 /loop/
+# Harness UI logs and pidfiles, kept on the /wd volume (see .env UI_START)
 /ui/
+# Slack inbox, cursors, and thread registry, kept on the /wd volume (see .env SLACK_WATCH_ENABLED)
 /slack/
-scratch/
-.omc/
-
-# Build and render outputs
-/kanban/src/
+# Docker Sandboxes kit rendered by to/sandbox/render.sh (see to/sandbox/README.md)
 /to/sandbox/app/
+# Compose file and kubernetes manifests rendered by run.sh from to/<target>/template (see .env TO)
 /to/compose/app/
 /to/kubernetes/app/
+# Session working files (never committed; see the scratch-folder rule)
+scratch/
+# OMC session state (any level)
+.omc/
+# Python byte-code caches (a scan.py or dashboard run leaves them next to the source)
 __pycache__/
+# The CVE scan's outputs (./scan.sh, the end of ./build.sh; .env CVE_DIR): trivy's report and table, the CycloneDX and SPDX bills
+# of materials, the summary, the gate-pass record and the vulnerability database cache - the counts move with the database
+# from day to day, so the README's "CVE scan" section carries the measured table instead
 /cve/
+
+# fresh-deploy proof tool: its evidence and branch bundles are run artifacts, not code
 tools/fresh-deploy-proof/evidence*/
 tools/fresh-deploy-proof/*.bundle
 tools/fresh-deploy-proof/*.log
@@ -28,6 +40,7 @@ gl-*-report.json
 licenses.txt
 licenses.csv
 
-# Local settings
+# Your settings: .env.local replaces .env's defaults and stays out of git, as do the copies
+# ./env-local.sh keeps of an edited .env it moved there
 /.env.local
 /.env.edited-*

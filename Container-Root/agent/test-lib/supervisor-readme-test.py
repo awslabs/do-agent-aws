@@ -37,8 +37,8 @@ NAMES = ["AUTONOMY_LOOP_MODE", "AUTONOMY_LOOP_DRY_RUN", "SUPERVISOR_MAX_WORKERS"
 PLANNER_PATH = "SUPERVISOR_PLAN_BIN"
 LEAD = "**Supervisor mode.**"
 SECTION = "# Autonomy loop"
-POINTER = 'docs/manual/autonomy.md "Autonomy loop", "Supervisor mode"'
-# what the subsection must say, as exact substrings
+POINTER = 'README.md "Autonomy loop", "Supervisor mode"'
+# what the design (DESIGN.md section 11 and the fire 3151 plan) asks the subsection to say, as exact substrings
 PHRASES = [
     ("switch-on in .env.local", "`.env.local`"), ("restart", "`./stop.sh && ./run.sh`"),
     ("dry run setting", "`AUTONOMY_LOOP_DRY_RUN=true`"), ("dry run line", "WOULD FIRE"),
@@ -80,7 +80,7 @@ def read(p):
 
 
 def git(repo, *args):
-    r = subprocess.run(["git", "-c", "safe.directory=" + repo, "-C", repo, *args], capture_output=True, text=True)
+    r = subprocess.run(["git", "-c", "safe.directory=" + repo, "-C", repo] + list(args), capture_output=True, text=True)
     return r.returncode, r.stdout, r.stderr
 
 
@@ -166,7 +166,7 @@ def main():
     stray = [l for l in added if l.strip() and l not in subset]
     check("a10 every added README line is a line of the subsection", rc == 0 and bool(added) and not stray,
           "%d added, %d subsection lines, stray: %s" % (len(added), len(sub_lines), [s[:60] for s in stray][:3]))
-    check("a11 the subsection names no working document outside the repository (no DESIGN.md)", "DESIGN.md" not in sub)
+    check("a11 the subsection names no working path outside the repository (DESIGN.md, /wd/loop/supervisor/DESIGN.md)", "DESIGN.md" not in sub)
 
     # ---- (b) loop-once.sh
     lo_p = os.path.join(src, "loop-once.sh")

@@ -54,11 +54,14 @@ No: mark it not needed. Yes: walk the host steps one at a time, one per turn, st
 2. Install to Workspace and copy the Bot User OAuth Token (`xoxb-`); a user token (`xoxp-`) is refused, because it
    would post in a person's name.
 3. Invite the bot to each channel it should read (`/invite @<the app's name>`); a channel's id is in its details.
-4. Set `SLACK_BOT_TOKEN`, `SLACK_CHANNELS` and `SLACK_TEST_CHANNEL` (the doctor's host lines), then restart.
+4. Set `SLACK_BOT_TOKEN`, `SLACK_CHANNELS`, `SLACK_TEST_CHANNEL` and `SLACK_ALLOWED_USERS` (the doctor's host lines; the
+   allowlist names who may instruct the agent - the person's own user id first; empty admits nobody, `*` every person in
+   the channels), then restart.
 Verify with `/agent/slack-doctor.sh`: one row per check, and each gap says what to change. The doctor reports which
 scope set the token carries. Only when the person asks, and in their own SLACK_TEST_CHANNEL, run
 `/agent/slack-doctor.sh --post-test`, which posts two labelled messages and reads them back. Last, ask them to post
-in a watched channel: the message reaches the agent's inbox, and with chat:write the agent answers in its thread.
+in a watched channel: the message reaches the agent's inbox (their id is on `SLACK_ALLOWED_USERS`), and with chat:write
+the agent answers in its thread.
 
 ## github
 Ask: "Which repositories should I work on?" The doctor's host lines (`--repo <owner/name>` names one) describe a

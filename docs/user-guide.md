@@ -71,7 +71,7 @@ Ignore the "Sign in", "Remote" and "Projects" prompts: they belong to a retired 
 
 ## Memory
 - **Hindsight memory** (tile opens the `harness-knowledge` bank): long-term facts.
-  - **Seeded banks:** `harness-knowledge` (general AWS and agent operations) and `loglearner-rules` (starter rules).
+  - **Seeded banks:** `harness-knowledge` (general AWS and agent operations), `harness-learnings` and `loglearner-rules`.
   - **Agent memories** land in `coding-agent::<project>`.
   - **Use it:** open a bank → **Data** to browse, or use recall (search) to ask a question in plain words.
 - **Hindsight API docs:** the same memory over HTTP (Swagger), for scripts.

@@ -43,8 +43,11 @@ export HOME=${HOME:-/home/agent}
 
 AUTONOMY_LOOP_GOALS=${AUTONOMY_LOOP_GOALS:-/wd/goals/GOALS.md}
 AUTONOMY_LOOP_FIRE_TIMEOUT=${AUTONOMY_LOOP_FIRE_TIMEOUT:-1500}
+# HEADLESS_SKIP_HOOKS - the oh-my-claudecode hooks this headless call runs without (OMC_SKIP_HOOKS; as in loop.sh, see .env)
+HEADLESS_SKIP_HOOKS=${HEADLESS_SKIP_HOOKS-keyword-detector,persistent-mode}
 AUTONOMY_LOOP_DIR=${AUTONOMY_LOOP_DIR:-/wd/loop}
 AUTONOMY_LOOP_WORKDIR=${AUTONOMY_LOOP_WORKDIR:-/wd}
+# the safe value by default, --dangerously-skip-permissions only when set explicitly (loop.sh "The fire's claude call", kept in sync)
 AUTONOMY_LOOP_CLAUDE_OPTS=${AUTONOMY_LOOP_CLAUDE_OPTS:-"--allowedTools Bash(/agent/slack-post.sh:*) Bash(/agent/slack-upload.sh:*) Bash(/agent/recall.sh:*) Bash(/agent/bus-answer.sh:*) --permission-mode acceptEdits"}
 # IS_SANDBOX=1 in the fire's environment whenever its options skip the permission checks (loop.sh, kept in sync)
 FIRE_SANDBOX=""
@@ -365,8 +368,10 @@ else
 	# the option words are FIRE_OPTS_ARGV (claude_opts_split), expanded quoted: a rule such as Bash(/agent/slack-post.sh:*) or
 	# Read(//opt/comms/**) is a pattern for claude, never a glob for the shell, and a space inside parentheses stays in its rule
 	# the fire is the hub on the bus, as in loop.sh (kept in sync): BUS_AGENT_ID, and no TMUX or TMUX_PANE of this shell's
+	# OMC_SKIP_HOOKS: the oh-my-claudecode hooks this headless call runs without (HEADLESS_SKIP_HOOKS, as in loop.sh; the
+	# keyword router and its Stop hook by default). The transcript stays plain here (the one-fire tool is watched live)
 	printf '%s' "${PROMPT}" | SLACK_POST_AFTER_TS=${SLACK_AFTER_TS} SLACK_POST_STALE_RECORD="${FIRE_OUT%.out}.stale" SLACK_POST_RECORD="${FIRE_OUT%.out}.posted" \
-		env -u TMUX -u TMUX_PANE ${FIRE_SANDBOX:+IS_SANDBOX=1} BUS_AGENT_ID="${BUS_HUB}" timeout --kill-after=30 "${AUTONOMY_LOOP_FIRE_TIMEOUT}" "${CLAUDE_BIN}" -p "${FIRE_OPTS_ARGV[@]}" 2>&1 | tee "${FIRE_OUT}"
+		env -u TMUX -u TMUX_PANE ${FIRE_SANDBOX:+IS_SANDBOX=1} ${HEADLESS_SKIP_HOOKS:+"OMC_SKIP_HOOKS=${HEADLESS_SKIP_HOOKS}"} BUS_AGENT_ID="${BUS_HUB}" timeout --kill-after=30 "${AUTONOMY_LOOP_FIRE_TIMEOUT}" "${CLAUDE_BIN}" -p "${FIRE_OPTS_ARGV[@]}" 2>&1 | tee "${FIRE_OUT}"
 	RC=${PIPESTATUS[1]}
 	OUTCOME=$("${FIRE_OUTCOME_BIN}" "${FIRE_OUT}" "${RC}" 2>/dev/null || echo "ok")
 	# a fire whose claude could not use its credentials did no work: exit status 97 where claude's own was 0

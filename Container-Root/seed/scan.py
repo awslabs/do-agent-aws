@@ -86,7 +86,7 @@ def placeholder_domain(domain):
 MAX_ITEMS_PER_BANK = 300
 
 # Customer names, people's names and handles seen in the fleet sources this seed was curated
-# from. Matched case-insensitively on word boundaries (a short name never matches inside a longer word).
+# from. Matched case-insensitively on word boundaries ("ian" never matches "Italian").
 # Customer and people names and handles, and the names of the internal knowledge stores the learnings were
 # curated from, which the seed must never carry - stored as sha256 digests of the
 # lower-cased term, so this file (which ships in the image) does not itself spell them out. A

@@ -1,0 +1,3 @@
+Ignoring --allowedTools rule "Bash(kubectl get:*)": tool names cannot contain spaces
+{"type": "system", "subtype": "init", "session_id": "s1", "tools": ["Bash"]}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Fire done."}

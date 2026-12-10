@@ -2,7 +2,7 @@
 
 The comms engine's `slack_socket` adapter receives Slack events over an **outbound WebSocket**
 (Socket Mode): no public endpoint, no inbound firewall hole, sub-second detection, zero Web API
-rate-limit budget. It is ingestion-only - like every shipped adapter it has no send path.
+rate-limit budget. It is ingestion-only: it has no send path (the engine's one send path is the Web API Slack adapter's, behind a human click).
 
 **Push for latency, poll for truth - never run this alone.** Slack documents that Socket Mode
 delivery can be **missed**: a 10-connection cap, connections that cycle every few hours, and

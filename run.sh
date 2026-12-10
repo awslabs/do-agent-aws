@@ -111,6 +111,42 @@ case "${TO}" in
 		;;
 esac
 
+# The UI ports' bind host (README.md "Harness UIs", docs/deployment-checklist.md; H-4): the UIs have no login of their own -
+# the SSH tunnel to a loopback-bound port is the authentication - so a UI_BIND_HOST that is not loopback (an address of
+# another interface, or empty: every interface) publishes the writable terminal and the memory API to whatever can reach
+# that interface, with the security group and the network in front of the host as the only guard. The docker target (.env's
+# port map; the default branch of the dispatch below, so a TO value that is no other target's name is this one too) and the
+# compose target (the compose template) refuse such a start unless UI_BIND_PUBLIC_OK=true in .env.local acknowledges it;
+# then one WARNING and the start goes on. The swarm target cannot publish on loopback at all: docker stack deploy ignores the
+# address in a port mapping ("ignoring IP-address ... service will listen on '0.0.0.0'") and publishes on every interface of
+# every node, so TO=swarm needs the acknowledgement whatever UI_BIND_HOST says. Kubernetes publishes no host port (a
+# ClusterIP Service) and the sandbox only the home page, always on 127.0.0.1, so neither reads it. The harness cannot see
+# the security group: the checklist carries the command that lists its open rules
+case "${TO}" in
+	"kubernetes"|"sandbox") ;;
+	"swarm")
+		if [ "${UI_BIND_PUBLIC_OK}" != "true" ]; then
+			echo "run.sh: ERROR - TO=swarm publishes the harness UIs on every interface of every node: docker stack deploy ignores the address in a port mapping, so UI_BIND_HOST=${UI_BIND_HOST} has no effect there. The UIs have no login of their own: the SSH tunnel to a loopback port is the authentication (ssh -L <port>:localhost:<port> user@host). Use the docker or compose target for a loopback-only start, or set UI_BIND_PUBLIC_OK=true in .env.local to deploy the stack knowingly - the security group and the network in front of the nodes are then the only guard (docs/deployment-checklist.md)" >&2
+			exit 1
+		fi
+		echo "WARNING: TO=swarm - the harness UIs are published on every interface of every node (docker stack deploy ignores the address in a port mapping; UI_BIND_PUBLIC_OK=true); they have no login of their own, so the security group and the network in front of the nodes are the only guard (docs/deployment-checklist.md)"
+		;;
+	*)
+		# loopback is 127.x or ::1 (docker takes an IP address in a port mapping). localhost is loopback too and passes this
+		# guard; docker itself refuses the name, so such a start fails on docker's own message, never as a public bind
+		case "${UI_BIND_HOST}" in
+			127.*|::1|"[::1]"|localhost) ;;
+			*)
+				if [ "${UI_BIND_PUBLIC_OK}" != "true" ]; then
+					echo "run.sh: ERROR - UI_BIND_HOST=${UI_BIND_HOST:-(empty: every interface)} publishes the harness UIs on an interface other than loopback. The UIs have no login of their own: the SSH tunnel to a loopback port is the authentication (ssh -L <port>:localhost:<port> user@host). Keep UI_BIND_HOST=127.0.0.1 in .env.local, or set UI_BIND_PUBLIC_OK=true there to publish on that interface knowingly - the security group and the network in front of this host are then the only guard (docs/deployment-checklist.md)" >&2
+					exit 1
+				fi
+				echo "WARNING: UI_BIND_HOST=${UI_BIND_HOST:-(empty: every interface)} - the harness UIs are published on an interface other than loopback (UI_BIND_PUBLIC_OK=true); they have no login of their own, so the security group and the network in front of this host are the only guard (docs/deployment-checklist.md)"
+				;;
+		esac
+		;;
+esac
+
 # the networks the agent container joins once it runs (the kanban board's, on the docker target with NETWORK set; the
 # docker spoke's build substrate's internal one, on the docker target while the substrate is up): run.sh's own, never a
 # value from the caller's environment. Each join is a direct docker call: nothing in it is eval'd
@@ -170,15 +206,23 @@ case "${TO}" in
 		;;
 	"sandbox")
 		# TO=sandbox (to/sandbox/README.md "TO=sandbox"): the microVM is created from the kit ./build.sh built (sbx reuses
-		# that build) with the descriptor's sizes; no board sidecar, no published port, no mount - the kit image carries
-		# the sandbox's environment. An interactive run (./run.sh <command>) creates it and runs the command in it, the
-		# words quoted as for the docker target
+		# that build) with the descriptor's sizes; no board sidecar, no mount - the kit image carries the sandbox's
+		# environment. After the create the home page is published on loopback only, as on the docker target:
+		# 127.0.0.1:PORT_EXTERNAL_HOME -> the sandbox's PORT_INTERNAL_HOME (sbx port publish, which also starts the
+		# sandbox and with it the platform's boot hook). A port that cannot be published (in use on this host) is a
+		# WARNING, not a failed start. run.sh creates local sandboxes only (a cloud sandbox's published port would be a
+		# public HTTPS URL). An interactive run (./run.sh <command>) creates it, publishes the port and runs the command
+		# in it, the words quoted as for the docker target
 		read -r SANDBOX_CPUS SANDBOX_MEMORY < <(preflight_sandbox_sizes) || exit 1
+		# Configure sbx secrets from environment before create
+		./to/sandbox/setup-secrets.sh "${SANDBOX_NAME}" || exit 1
 		CMD_ARGS=""
 		if [ $# -gt 0 ]; then
 			CMD_ARGS=$(printf ' %q' "$@")
 		fi
 		CMD="${SBX} create --name ${SANDBOX_NAME} --cpus ${SANDBOX_CPUS} --memory ${SANDBOX_MEMORY} ${SANDBOX_CREATE_OPTS} ${SANDBOX_KIT}"
+		SANDBOX_PORT_SPEC="127.0.0.1:${PORT_EXTERNAL_HOME}:${PORT_INTERNAL_HOME}"
+		CMD="${CMD} && { ${SBX} port publish ${SANDBOX_NAME} ${SANDBOX_PORT_SPEC} || echo \"WARNING: could not publish the home page (${SANDBOX_PORT_SPEC}) - is port ${PORT_EXTERNAL_HOME} in use on this host? Free it, then: ${SBX} port publish ${SANDBOX_NAME} ${SANDBOX_PORT_SPEC}\" >&2; }"
 		if [ -n "${CMD_ARGS}" ]; then
 			CMD="${CMD} && ${SBX} exec -it ${SANDBOX_NAME}${CMD_ARGS}"
 		fi
@@ -298,7 +342,7 @@ fi
 # the agent container joins the kanban board's network once it runs; a join that fails is a WARNING, as for the
 # board's other troubles: the agent runs without the board and run.sh still exits 0. On the sandbox target a create
 # that fails is the same ERROR line with its status (sbx create refuses a name that exists: ./stop.sh removes it), and a
-# detached create that succeeds prints the two commands that come next
+# detached create that succeeds starts the keep-alive session (below) and prints the two commands that come next
 if [ "${DRY_RUN}" == "false" ]; then
 	eval "${CMD}"
 	RC=$?
@@ -312,6 +356,12 @@ if [ "${DRY_RUN}" == "false" ]; then
 			;;
 		"sandbox")
 			if [ "${MODE}" == "-d" ]; then
+				# sbx stops a local sandbox 30 s after its last session disconnects, and a published port is not a
+				# session: without one the home page answers for half a minute and the sandbox stops, releasing the
+				# port. A detached run holds one open - a background `sbx exec <name> sleep infinity`, detached from this
+				# shell - which ends by itself when ./stop.sh removes the sandbox (or `sbx stop` stops it)
+				nohup ${SBX} exec ${SANDBOX_NAME} sleep infinity < /dev/null > /dev/null 2>&1 &
+				disown 2> /dev/null || true
 				echo "run.sh: sandbox ${SANDBOX_NAME} created. A shell in it: ./exec.sh - the agent (Claude Code with the harness configuration): ${SBX} run --name ${SANDBOX_NAME} - remove it: ./stop.sh"
 			fi
 			;;

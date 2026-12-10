@@ -38,6 +38,7 @@ fi
 REQUIRED_SCOPES="channels:history groups:history im:history mpim:history channels:read groups:read im:read mpim:read users:read"
 POST_SCOPE="chat:write"
 UPLOAD_SCOPE="files:write"   # the second opt-in: /agent/slack-upload.sh attaching a file; absent = fine, reported, never a GAP
+ACK_SCOPE="reactions:write"  # the third opt-in: the chat responder's eyes / white_check_mark acknowledgment (SLACK_CHAT_ACK=auto); absent = the one-line Got-it reply, reported, never a GAP
 
 ROWS=()      # "STATE|check|detail"
 GAPS=0
@@ -139,6 +140,10 @@ if [ -n "$SCOPES" ]; then
   case ",$(echo "$SCOPES" | tr -d ' ')," in
     *",$UPLOAD_SCOPE,"*) row PASS files:write "granted — /agent/slack-upload.sh can attach a file (a chart, a report) in a watched channel or thread" ;;
     *) row PASS files:write "not granted — the agent cannot attach files (fine unless you want /agent/slack-upload.sh: add files:write to the manifest's bot scopes, reinstall the app, replace SLACK_BOT_TOKEN)" ;;
+  esac
+  case ",$(echo "$SCOPES" | tr -d ' ')," in
+    *",$ACK_SCOPE,"*) row PASS reactions:write "granted — the chat responder acknowledges a person's message with an eyes reaction the moment it is fetched, a white_check_mark when the answer lands (SLACK_CHAT_ACK=auto)" ;;
+    *) row PASS reactions:write "not granted — the chat responder acknowledges with one short thread reply (Got it HH:MMZ ...; chat:write only). Fine; for the reaction form add reactions:write to the manifest's bot scopes, reinstall the app, replace SLACK_BOT_TOKEN" ;;
   esac
 elif [ -n "${SLACK_BOT_TOKEN:-}" ]; then
   row GAP scopes "auth.test returned no x-oauth-scopes header — cannot list granted scopes (a stub or proxy stripped it?)"

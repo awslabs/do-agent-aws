@@ -16,7 +16,9 @@
 #   1. ./build.sh renders, then builds the kit through the throwaway sandbox: after the preflight's sbx ls -q, render.sh
 #      ran, then sbx create --name <prebuild> --cpus <descriptor> --memory <descriptor> --skills off
 #      ./to/sandbox/app/do-agent-aws-sandbox (the kit path starting with ./), then sbx rm --force <prebuild>; exit 0, no
-#      ERROR line, and docker never ran
+#      ERROR line, and docker never ran (SANDBOX_BUILD_PROGRESS=false, as in checks 2 to 8); with the progress log on
+#      (.env's default), render.sh, then docker buildx build of the kit with --progress=plain --output type=cacheonly,
+#      then the same create and rm
 #   2. a kit build that stops with the OCI exporter error: ./build.sh exits 1 with one ERROR line naming both causes (no
 #      hypervisor; the classic image store) and the README section 'Local sandboxes (hosts with KVM)', and no sbx rm
 #      follows the failed create; a create that exits 7 for another reason: exit 7, one ERROR line with the status and
@@ -135,7 +137,7 @@ chmod +x "${D}/bin/sbx" "${D}/bin/docker" "${D}/bin/kubectl" "${D}/copy/to/sandb
 # spoke off (as test-run.sh's), then the lines given; docker_env the same for the docker target (the control)
 local_env()
 {
-	{ echo "export TO=sandbox"; echo "export SANDBOX_NAME=test-sandbox-agent"; echo "export CONTAINER=test-sandbox-agent"; echo "export UI_PLANE=false"; echo "export UI_VIBE_KANBAN=false"; echo "export SPOKE_DOCKER=false"; printf '%s\n' "$@"; } > "${D}/copy/.env.local"
+	{ echo "export TO=sandbox"; echo "export SANDBOX_NAME=test-sandbox-agent"; echo "export CONTAINER=test-sandbox-agent"; echo "export UI_PLANE=false"; echo "export UI_VIBE_KANBAN=false"; echo "export SPOKE_DOCKER=false"; echo "export SANDBOX_BUILD_PROGRESS=false"; printf '%s\n' "$@"; } > "${D}/copy/.env.local"
 }
 docker_env()
 {
@@ -171,6 +173,17 @@ grep -q "ERROR" "${D}/out" && fail "1: a sound kit build printed an ERROR line: 
 	|| fail "1: the kit build is not the preflight's ls, render.sh, the create of the throwaway sandbox with the descriptor's sizes and its rm: $(calls | tr '\n' ' ')"
 no_other 1
 echo "ok 1 - build.sh: after the preflight, render.sh runs, then sbx create of the throwaway sandbox with --cpus ${CPUS} --memory ${MEMORY} --skills off and the ./ kit path, then its rm --force; exit 0, docker never ran"
+
+# the progress log on (.env's default): the kit's own buildx build into the cache, between render.sh and the create
+local_env "export SANDBOX_BUILD_PROGRESS=plain"
+RC=$(run build.sh)
+[ "${RC}" == "0" ] || fail "1: build.sh with the progress log exited ${RC} (expected 0): $(out)"
+[ "$(calls | tr '\n' ' ')" == "sbx|ls|-q| render.sh| ${CREATE_PRE} sbx|rm|--force|test-sandbox-agent-prebuild| " ] \
+	|| fail "1: with the progress log the sbx calls changed: $(calls | tr '\n' ' ')"
+[ "$(cat "${D}/other" 2> /dev/null)" == "docker|buildx|build|./to/sandbox/app/do-agent-aws-sandbox|-f|./to/sandbox/app/do-agent-aws-sandbox/do-agent-aws-sandbox.yaml|--provenance=false|--sbom=false|--progress=plain|--output|type=cacheonly|" ] \
+	|| fail "1: with the progress log the docker call is not the kit's cache-only buildx build: $(tr '\n' ' ' < "${D}/other" 2> /dev/null)"
+echo "ok 1b - build.sh with SANDBOX_BUILD_PROGRESS=plain: the kit's buildx build with --progress=plain into the cache only, then the same create and rm"
+local_env
 
 # --- 2. a kit build that fails says so ---
 RC=$(run build.sh STUB_OCI_ERROR=1)

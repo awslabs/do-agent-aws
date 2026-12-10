@@ -1,11 +1,11 @@
 # Comms channel: Slack (polling)
 
 The comms engine's `slack` adapter watches Slack channels for the operator dashboard. At the
-pinned engine it is a **read-only poller**: gap-free cursored `conversations.history`, all pages
+pinned engine (tag `v0.2.1`) it polls with gap-free cursored `conversations.history`, all pages
 or fail loudly, plus `conversations.replies` under each open ask, because history never serves a
-thread reply. It has **no send path at any layer** - the transport refuses any Web API method
-outside its read allowlist, a tested invariant of the engine at this pin. So the comms UI cannot
-post to Slack at this pin. The agent posts with its own `/agent/slack-post.sh`
+thread reply. Its one send path is `chat.postMessage`, behind the engine's outbox at policy
+`staged`, for a bot token (`xoxb-`) only: the comms UI posts to Slack only when a person clicks
+Send on a staged draft. The agent posts with its own `/agent/slack-post.sh`
 ([docs/slack/README.md](../slack/README.md)).
 
 This is a different feature from the agent's own Slack watch/post

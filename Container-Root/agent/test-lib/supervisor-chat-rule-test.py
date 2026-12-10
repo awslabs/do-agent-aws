@@ -33,7 +33,7 @@ import tempfile
 REQUIRED_IN_RULE_2 = [
     # the plain add, unchanged
     "${GOALS_ADD_CMD} '<one-line goal>' '${M_CH} ${M_THREAD:-${M_TS}}'",
-    # the new goal's priority: the words that set it and the option before the goal text
+    # the new goal's priority: the words of DESIGN.md section 3 and the option before the goal text
     "high priority, first, urgent, ASAP or top priority",
     "${GOALS_ADD_CMD} --priority high '<one-line goal>' '${M_CH} ${M_THREAD:-${M_TS}}'",
     "can wait or is low priority, --priority low",

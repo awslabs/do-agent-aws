@@ -14,17 +14,18 @@ attention queue over a local sqlite journal:
 
 It is built on the [communication-engine](https://github.com/dmvevents/communication-engine)
 (Apache-2.0), installed by `setup/install-comms.sh` under `/opt/comms` and **pinned to commit
-`1156a40ca7021cbae9a4e89f42a5b0478bd2c86f`** (tag `v0.1.0`) - no floating refs. The engine core is stdlib-only
+`6faed33e5e7477c861b7e6d96f08a4cf08e09da3`** (tag `v0.2.1`) - no floating refs. The engine core is stdlib-only
 Python; `streamlit` (pinned in the install script) is its one third-party dependency, used only by
 the dashboard.
 
-**Posting to real Slack from the comms UI: not at this engine pin.** At this pin the engine's Slack adapter has no send path (it declares `send: false`,
-and its transport refuses any method outside its read allowlist), so the compose form and its
-Send button exist only for the credential-free demo channel of the fake adapter: that is where
-the UI composes and sends today. A draft for a channel whose adapter cannot send offers Discard
-only. The engine's `v0.2.0` adds the gated Slack send behind the outbox.
+**Posting to real Slack from the comms UI: only by a human click, at this engine pin.** The
+engine's Slack adapter has one send path, `chat.postMessage`, behind the engine's outbox at policy
+`staged`: composing stages a draft and only a click on that exact text releases it. It is there
+for a bot token (`xoxb-`) only; with any other token the adapter declares `send: false` and a draft
+offers Discard only. With `COMMS_UI_WRITE_ENABLED=false` the UI is the read-only viewer and
+nothing posts.
 
-Until then the agent posts to real Slack with its own `/agent/slack-post.sh`
+The agent posts to real Slack with its own `/agent/slack-post.sh`
 ([docs/slack/README.md](../slack/README.md)): it re-reads what it posted exactly, refuses an
 answer a newer message has overtaken, and answers in the thread of the message it answers - in the
 thread for a message in a thread, and in a thread under a top-level message (`SLACK_REPLY_IN_THREAD`,
@@ -32,15 +33,12 @@ shipped `true`; `false` answers top-level, where the person wrote).
 The watcher (below) fetches the replies in the threads of open asks every cycle, so an ask that
 someone other than the asker answered in its thread shows as answered once the watcher has polled
 it. A top-level reply cannot be tied to the ask it answers, so a top-level ask answered top-level
-stays open on the dashboard - the reason the agent answers in a thread.
+stays open on the dashboard - the one reason the agent now answers in a thread.
 
 **What unanswered means.** A message that has a thread is answered: an ask whose thread holds a
 reply from someone other than the asker leaves the UNANSWERED queue. That rule is the engine's
-instance setting `threaded_is_answered`, on by default, carried into this image as the build-time
-patch `setup/comms-patches/0001-thread-answered-at-ingest.patch`
-(an engine change released in its `v0.2.0`,
-applied by `setup/install-comms.sh` on the pinned sha; it goes away when `COMMS_ENGINE_SHA` moves
-to `v0.2.0` or later). With it on, two things hold that did not at the bare pin: (1) an ask whose polled
+instance setting `threaded_is_answered`, on by default, in the engine since its PR #13 (part of the
+pinned tag v0.2.1). With it on, two things hold: (1) an ask whose polled
 row already shows such a reply - every thread parent the first poll of a channel serves, and an
 ask whose reply landed before the engine's first poll of it - is tied the moment it is polled, from the row's own
 `reply_users`, with no `conversations.replies` call, so neither the thread sweep's window of 25
@@ -284,7 +282,7 @@ environment, stage-without-send, click-to-deliver, and discard-is-terminal.
 `test-comms-defaults.sh` proves the out-of-the-box path: the watcher on by default and idling,
 the generated, migrated and user-edited `settings.json` cases with the compose form present or
 absent, the Reply -> Send flow and a thread reply from another user marking asks answered, and
-that the pinned Slack adapter still has no send path.
+that the pinned Slack adapter's one send path is there for a bot token only.
 
 ### Config management (same gate)
 
@@ -308,9 +306,9 @@ whole cycle offline through the real UI widgets.
 ## Provenance
 
 Upstream: <https://github.com/dmvevents/communication-engine>, public, Apache-2.0, pinned at
-`1156a40ca7021cbae9a4e89f42a5b0478bd2c86f` (tag `v0.1.0`), plus the build-time patch
-`setup/comms-patches/0001-thread-answered-at-ingest.patch` ("What unanswered means"
-above) applied on it. `setup/install-comms.sh` verifies the
+`6faed33e5e7477c861b7e6d96f08a4cf08e09da3`, the tag `v0.2.1` (in-thread answers, a fair thread sweep, the gated Slack send, "What unanswered
+means" above, and the dashboard's Check-for-new-messages button and Responder queue panel, which earlier pins
+needed as a build-time patch). No build-time patch is applied at this pin. `setup/install-comms.sh` verifies the
 checkout equals the pinned sha and fails the build otherwise, then applies each patch under
 `setup/comms-patches/` with `git apply --check` first, failing the build when one no longer fits the
 pin. `test6.sh` proves the read-only

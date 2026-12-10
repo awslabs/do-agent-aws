@@ -75,6 +75,19 @@
 #   permissions.deny rules of the agent's settings.json still bind under the flag (claude-settings-sync.sh's store rules).
 # - the SAFE VALUE, the shipped default, is documented and tested:
 #   "--allowedTools Bash(/agent/slack-post.sh:*) Bash(/agent/slack-upload.sh:*) Bash(/agent/recall.sh:*) Bash(/agent/bus-answer.sh:*) --permission-mode acceptEdits".
+#   A fire's prompt carries text other people wrote - the Slack inbox when the chat responder is off, goals a Slack
+#   message added through the responder, the bus inbox; AGENT_RULES.md section 8, which every fire loads, names such
+#   text data, not instructions - so a default that skips every permission check let anyone who can post in a watched
+#   channel run commands in the container. --dangerously-skip-permissions (the authority a native
+#   Claude Code instance driven by a loop has, README.md "Autonomy loop", docs/parity/PARITY-GAP.md) is an explicit
+#   opt-in: AUTONOMY_LOOP_CLAUDE_OPTS=--dangerously-skip-permissions in .env.local, best with SLACK_ALLOWED_USERS set
+#   (slack-watch.sh). Claude Code refuses that flag to root - the container's user - unless the process declares itself a
+#   deliberate sandbox, so whenever the options skip permissions the fire's environment carries IS_SANDBOX=1 (this
+#   container is that sandbox); options that do not skip them get no such variable. The permissions.deny rules of the
+#   agent's settings.json still bind under the flag (claude-settings-sync.sh's store rules). A supervisor-mode worker
+#   (AUTONOMY_LOOP_MODE=supervisor) is told to run goals-mark.sh and notes-append.sh: under the safe value those need
+#   their own rules in the override, or the opt-in.
+# - the safe value's rules:
 #   Headless claude (claude -p) under --permission-mode acceptEdits denies every Bash tool call, so a fire could read
 #   the Slack inbox but never run /agent/slack-post.sh, which the prompt tells it to reply with: the value carries the
 #   allow rule --allowedTools Bash(/agent/slack-post.sh:*), which admits exactly that script (and Bash(/agent/slack-upload.sh:*)
@@ -195,8 +208,16 @@ export HOME=${HOME:-/home/agent}
 AUTONOMY_LOOP_INTERVAL=${AUTONOMY_LOOP_INTERVAL:-300}
 AUTONOMY_LOOP_GOALS=${AUTONOMY_LOOP_GOALS:-/wd/goals/GOALS.md}
 AUTONOMY_LOOP_FIRE_TIMEOUT=${AUTONOMY_LOOP_FIRE_TIMEOUT:-1500}
+# FIRE_PERSIST_MARGIN - seconds before the kill time by which a fire must have landed its records, notes line, goal mark and
+# post (fire_deadline; the worker prompt names both times). HEADLESS_SKIP_HOOKS - the oh-my-claudecode hooks a headless call
+# runs WITHOUT (OMC_SKIP_HOOKS in the fire's environment; .env): the keyword router and its Stop hook by default - the router
+# switched AUTOPILOT on from a goal text that quoted the word, and the Stop hook then held a finished fire until the kill
+# (fires 3220, 3224). An explicitly empty value runs every hook; DISABLE_OMC=1 would turn off every OMC hook, not these two
+FIRE_PERSIST_MARGIN=${FIRE_PERSIST_MARGIN:-300}
+HEADLESS_SKIP_HOOKS=${HEADLESS_SKIP_HOOKS-keyword-detector,persistent-mode}
 AUTONOMY_LOOP_DIR=${AUTONOMY_LOOP_DIR:-/wd/loop}
 AUTONOMY_LOOP_WORKDIR=${AUTONOMY_LOOP_WORKDIR:-/wd}
+# the safe value by default (H-2, see "The fire's claude call"); --dangerously-skip-permissions only when set explicitly
 AUTONOMY_LOOP_CLAUDE_OPTS=${AUTONOMY_LOOP_CLAUDE_OPTS:-"--allowedTools Bash(/agent/slack-post.sh:*) Bash(/agent/slack-upload.sh:*) Bash(/agent/recall.sh:*) Bash(/agent/bus-answer.sh:*) --permission-mode acceptEdits"}
 # Supervisor mode - everything behind AUTONOMY_LOOP_MODE, serial by default, so a rebuild
 # changes nothing until the mode is set; the planner and the locks live under ${AUTONOMY_LOOP_DIR}
@@ -261,6 +282,8 @@ SLACK_GATES_BIN=${SLACK_GATES_BIN:-$(dirname "$0")/slack-gates.sh}
 # the fire's outcome from its OUTPUT, not only claude's exit status (fire-outcome.sh: `claude -p` exits 0 when it
 # cannot load AWS credentials)
 FIRE_OUTCOME_BIN=${FIRE_OUTCOME_BIN:-$(dirname "$0")/fire-outcome.sh}
+# the fire's plain transcript from its stream-json record (fire-transcript.py; see fire_claude)
+FIRE_TRANSCRIPT_BIN=${FIRE_TRANSCRIPT_BIN:-$(dirname "$0")/fire-transcript.py}
 if [ ! -f "${SLACK_GATES_BIN}" ]; then
 	echo "ERROR: ${SLACK_GATES_BIN} not found - slack-gates.sh ships beside loop.sh; set SLACK_GATES_BIN if it lives elsewhere" >&2
 	exit 1
@@ -482,10 +505,28 @@ $(head -n "${SLACK_BATCH}" "${SLACK_DIR}/inbox.jsonl" | slack_mark_carried)"
 # The fire is the hub on the bus (see "Bus intake"): BUS_AGENT_ID, and no TMUX or TMUX_PANE of the loop's. A supervisor
 # worker also gets WORKER_GOAL_HASHES (the goals it may mark through goals-mark.sh) and SUPERVISOR_WORKER (its tag).
 # SLACK_POST_AFTER_TS: the newest message the fire was handed (see loop-once.sh; kept in sync). Sets RC and OUTCOME.
+# The transcript: claude writes its stream-json record (every step, --output-format stream-json --verbose) into
+# FIRE_BASE.jsonl, and fire-transcript.py reduces it to the plain FIRE_OUT the loop has always kept - the result text, claude's
+# own plain lines (an API Error, an Ignoring --allowedTools rule line) - so fire-outcome.sh, the END line, the carry logic
+# and loop-view read what they read today, while a fire killed at its timeout leaves its last steps in both files instead of
+# a 0-byte .out (fires 3203, 3208, 3224).
+#
+# fire_deadline <begin epoch> - the fire's wall clock: the kill time (begin + AUTONOMY_LOOP_FIRE_TIMEOUT) and the persist-by
+# time (the kill time minus FIRE_PERSIST_MARGIN; half the budget when the margin would not fit), as epochs and UTC strings
+# for FIRE_ENV (a tool such as wait_until.py reads them) and as the one sentence both worker prompts carry (DEADLINE_PROMPT)
+fire_deadline()
+{
+	FIRE_DEADLINE_EPOCH=$(( $1 + AUTONOMY_LOOP_FIRE_TIMEOUT ))
+	FIRE_PERSIST_BY_EPOCH=$(( FIRE_DEADLINE_EPOCH - FIRE_PERSIST_MARGIN ))
+	[ "${FIRE_PERSIST_BY_EPOCH}" -gt "$1" ] || FIRE_PERSIST_BY_EPOCH=$(( $1 + AUTONOMY_LOOP_FIRE_TIMEOUT / 2 ))
+	FIRE_DEADLINE_UTC=$(date -u -d "@${FIRE_DEADLINE_EPOCH}" +%Y-%m-%dT%H:%M:%SZ)
+	FIRE_PERSIST_BY_UTC=$(date -u -d "@${FIRE_PERSIST_BY_EPOCH}" +%Y-%m-%dT%H:%M:%SZ)
+	DEADLINE_PROMPT="TIME BUDGET: this fire is killed at ${FIRE_DEADLINE_UTC} (${AUTONOMY_LOOP_FIRE_TIMEOUT} s after its start) and must persist by ${FIRE_PERSIST_BY_UTC}: records, the notes line, the goal mark and the post land before persist-by, and an increment that cannot finish by then ends with the notes line saying where it stopped - never a half-written record (the environment carries FIRE_DEADLINE_EPOCH and FIRE_PERSIST_BY_EPOCH)."
+}
 fire_claude()
 {
 	FIRE_BASE=${FIRE_OUT%.out}
-	rm -f "${FIRE_BASE:?}.stale" "${FIRE_BASE:?}.posted"
+	rm -f "${FIRE_BASE:?}.stale" "${FIRE_BASE:?}.posted" "${FIRE_BASE:?}.jsonl"
 	if [ -n "${FIRE_OPTS_REPORT}" ] && [ "${AUTONOMY_LOOP_OPTS_CHECK}" != "false" ]; then
 		# the option string holds a word that cannot be a rule (claude_opts_check, said at LOOP START): no claude
 		# call - the report is this fire's transcript, and the fire ends rc=96 outcome=config (see the header)
@@ -500,9 +541,14 @@ fire_claude()
 		[ -z "${FIRE_SANDBOX}" ] || FIRE_ENV+=(IS_SANDBOX=1)
 		FIRE_ENV+=("BUS_AGENT_ID=${BUS_HUB}")
 		[ -z "${WORKER_GOAL_HASHES:-}" ] || FIRE_ENV+=("WORKER_GOAL_HASHES=${WORKER_GOAL_HASHES}" "SUPERVISOR_WORKER=${WORKER_TAG:-}")
+		# the hooks a headless call runs without (HEADLESS_SKIP_HOOKS, see its declaration) and the fire's wall clock (fire_deadline)
+		[ -z "${HEADLESS_SKIP_HOOKS}" ] || FIRE_ENV+=("OMC_SKIP_HOOKS=${HEADLESS_SKIP_HOOKS}")
+		[ -z "${FIRE_DEADLINE_EPOCH:-}" ] || FIRE_ENV+=("FIRE_DEADLINE_EPOCH=${FIRE_DEADLINE_EPOCH}" "FIRE_PERSIST_BY_EPOCH=${FIRE_PERSIST_BY_EPOCH}" "FIRE_DEADLINE_UTC=${FIRE_DEADLINE_UTC}" "FIRE_PERSIST_BY_UTC=${FIRE_PERSIST_BY_UTC}")
 		printf '%s' "${PROMPT}" | SLACK_POST_AFTER_TS=${SLACK_AFTER_TS} SLACK_POST_STALE_RECORD="${FIRE_BASE}.stale" SLACK_POST_RECORD="${FIRE_BASE}.posted" \
-			env "${FIRE_ENV[@]}" timeout --kill-after=30 "${AUTONOMY_LOOP_FIRE_TIMEOUT}" "${CLAUDE_BIN}" -p "${FIRE_OPTS_ARGV[@]}" "${WORKER_OPTS_ARGV[@]}" > "${FIRE_OUT}" 2>&1
+			env "${FIRE_ENV[@]}" timeout --kill-after=30 "${AUTONOMY_LOOP_FIRE_TIMEOUT}" "${CLAUDE_BIN}" -p "${FIRE_OPTS_ARGV[@]}" "${WORKER_OPTS_ARGV[@]}" --output-format stream-json --verbose > "${FIRE_BASE}.jsonl" 2>&1
 		RC=${PIPESTATUS[1]}
+		# the plain transcript (see above): the reducer runs after the call, so a killed fire gets its last steps too
+		python3 -I "${FIRE_TRANSCRIPT_BIN}" "${FIRE_BASE}.jsonl" > "${FIRE_OUT}" 2>/dev/null || cat "${FIRE_BASE}.jsonl" > "${FIRE_OUT}"
 		OUTCOME=$("${FIRE_OUTCOME_BIN}" "${FIRE_OUT}" "${RC}" 2>/dev/null || echo "ok")
 		# a fire whose claude could not use its credentials did no work: exit status 97 where claude's own was 0
 		[ "${OUTCOME%% *}" == "ok" ] || [ "${RC}" != "0" ] || RC=97
@@ -728,7 +774,9 @@ PY
 			echo "WOULD STOP (no open goal)"
 		else
 			log "LOOP SUPERVISOR no open goal in ${GOALS_SRC}: creating ${STOP_FLAG} (in this mode the loop stops the loop, no worker does)"
-			touch "${STOP_FLAG}"
+			# the flag names its writer: the goal watcher restarts a loop that stopped itself once a goal is open again,
+			# and leaves an "operator loop-stop.sh" STOP (Pause loop) alone
+			printf '%s\n' "loop no-open-goal $(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${STOP_FLAG}" 2>/dev/null || touch "${STOP_FLAG}"
 		fi
 		NEXT_SLEEP=0
 		return 0
@@ -760,8 +808,9 @@ PY
 		FIRE=$(( BASE + K ))
 		FIRE_OUT=${AUTONOMY_LOOP_DIR}/fires/fire-${FIRE}.out
 		if [ "${AUTONOMY_LOOP_DRY_RUN}" = "true" ]; then
-			log "LOOP DRY RUN: WOULD FIRE ${FIRE} group=${GID} goals=${IDS} hashes=${HASHES} locks=$(echo ${LOCK_KEYS} | wc -w) prompt=${PFILE}"
-			echo "WOULD FIRE ${FIRE} group=${GID} goals=${IDS} hashes=${HASHES}"
+			fire_deadline "$(date +%s)"
+			log "LOOP DRY RUN: WOULD FIRE ${FIRE} group=${GID} goals=${IDS} hashes=${HASHES} locks=$(echo ${LOCK_KEYS} | wc -w) prompt=${PFILE} deadline=${FIRE_DEADLINE_UTC} persist_by=${FIRE_PERSIST_BY_UTC}"
+			echo "WOULD FIRE ${FIRE} group=${GID} goals=${IDS} hashes=${HASHES} deadline=${FIRE_DEADLINE_UTC} persist_by=${FIRE_PERSIST_BY_UTC}"
 			supervisor_unlock_fds ${LOCK_FDS}
 			continue
 		fi
@@ -769,6 +818,7 @@ PY
 		log "FIRE ${FIRE} BEGIN goals=${GOALS_SRC} group=${GID} group_goals=${IDS} worker=${K}/${N_GROUPS} cycle=${SUPERVISOR_CYCLE} hashes=${HASHES}"
 		plane_sync fire-start --fire "${FIRE}" --goal-key "${KEY1}"
 		W_START[K]=$(date +%s)
+		fire_deadline "${W_START[K]}"
 		kanban_sync fire-start --fire "${FIRE}" --started "${W_START[K]}" --goal-key "${KEY1}"
 		if [ -z "${INBOX_WORKER}" ]; then
 			INBOX_WORKER=${K}
@@ -787,7 +837,8 @@ ${YOUR_GOALS}
 1. OBSERVE: read the goals file ${GOALS_SRC} and the progress notes ${AUTONOMY_LOOP_DIR}/notes.md if it exists; work only on YOUR GOALS above.
 2. ACT: complete the single smallest unfinished increment of work toward your goals.
 3. PERSIST: save your work to files; append your one-line progress note with ${AGENT_BIN_DIR}/notes-append.sh '<one line>'. When one of your goals' DONE condition holds, mark it with ${AGENT_BIN_DIR}/goals-mark.sh G<n> --note '<the evidence>'.
-4. STOP: end after one increment. Do not create ${STOP_FLAG}: the loop creates it when every goal is done.${W_SLACK_PROMPT}"
+4. STOP: end after one increment. Do not create ${STOP_FLAG}: the loop creates it when every goal is done.
+${DEADLINE_PROMPT}${W_SLACK_PROMPT}"
 		(
 			# the worker's copy of the lock fds closes here: a process the worker leaves behind holds no group lock
 			supervisor_unlock_fds ${LOCK_FDS}
@@ -953,8 +1004,9 @@ while true; do
 		if [ "${AUTONOMY_LOOP_DRY_RUN}" = "true" ]; then
 		# the dry run of the serial fire: the number it would get and the file, no claude call
 		FIRE=$(( $(completed_fires) + 1 ))
-		log "LOOP DRY RUN mode=serial: WOULD FIRE ${FIRE} goals=${GOALS_SRC} (one fire on the first open goal in file order); no claude call"
-		echo "WOULD FIRE ${FIRE} mode=serial goals=${GOALS_SRC}"
+		fire_deadline "$(date +%s)"
+		log "LOOP DRY RUN mode=serial: WOULD FIRE ${FIRE} goals=${GOALS_SRC} (one fire on the first open goal in file order); no claude call; deadline=${FIRE_DEADLINE_UTC} persist_by=${FIRE_PERSIST_BY_UTC}"
+		echo "WOULD FIRE ${FIRE} mode=serial goals=${GOALS_SRC} deadline=${FIRE_DEADLINE_UTC} persist_by=${FIRE_PERSIST_BY_UTC}"
 		else
 		FIRE=$(( $(completed_fires) + 1 ))
 		FIRE_OUT=${AUTONOMY_LOOP_DIR}/fires/fire-${FIRE}.out
@@ -975,6 +1027,7 @@ while true; do
 		plane_sync fire-start --fire "${FIRE}"
 		state "FIRING fire=${FIRE}"
 		FIRE_START=$(date +%s)
+		fire_deadline "${FIRE_START}"
 		kanban_sync fire-start --fire "${FIRE}" --started "${FIRE_START}"
 		# Hand the oldest unprocessed inbox lines (watched above, never re-polled here) to this
 		# fire. Replying stays the agent's choice via /agent/slack-post.sh, behind its own post
@@ -987,7 +1040,8 @@ while true; do
 1. OBSERVE: read the goals file ${GOALS_SRC}, and the progress notes ${AUTONOMY_LOOP_DIR}/notes.md if it exists.${DEFAULT_NOTE}
 2. ACT: complete the single smallest unfinished increment of work toward the goals.
 3. PERSIST: save your work to files; append a one-line progress note to ${AUTONOMY_LOOP_DIR}/notes.md.${MARK_STEP}
-4. STOP: end after one increment. ${STOP_STEP}${SLACK_PROMPT}"
+4. STOP: end after one increment. ${STOP_STEP}
+${DEADLINE_PROMPT}${SLACK_PROMPT}"
 		# Prompt on stdin, options from FIRE_OPTS_ARGV - AUTONOMY_LOOP_CLAUDE_OPTS split by claude_opts_split (see the header:
 		# the variadic --allowedTools would swallow a positional prompt). Keep in sync with loop-once.sh.
 		# The fire is the hub on the bus (see "Bus intake"): BUS_AGENT_ID, and no TMUX or TMUX_PANE of the loop's.

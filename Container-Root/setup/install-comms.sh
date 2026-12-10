@@ -13,16 +13,17 @@ echo "Installing communication engine (comms UI) ..."
 # compose stages a draft, only an explicit click sends - nothing auto-sends; set it false
 # for the strictly read-only viewer (docs/comms/README.md).
 # The engine core is stdlib-only python; streamlit is its one optional extra (the dashboard).
-# Pinned to a full commit sha - no floating refs. Current pin: 1156a40, tag v0.1.0 of the engine's public repository.
-# (Its v0.2.0 adds the gated Slack send; this image moves there once its own tests and docs cover that send path.) The
-# pin carries the write surface, config management, a named warning instead of a crash of the dashboard for a
-# half-configured connection, in-thread answers that close open asks, and a thread sweep that a backlog channel cannot
-# starve and where an unplaceable thread draft never reaches the send gate. An in-thread reply
+# Pinned to a full commit sha - no floating refs. Current pin: 6faed33, the public repository's
+# tag v0.2.1: v0.2.0 (Slack replies behind the outbox, threads answered at ingest) plus the dashboard's
+# Check-for-new-messages button and Responder queue panel, formerly this image's build-time patch 0002. It carries the
+# engine's earlier PRs #2-#6 (the write surface, config management, a named warning for a
+# half-configured connection, in-thread answers closing open asks, a fair thread sweep), the
+# gated Slack send of PR #7 and the answered-at-ingest rule of PR #13. An in-thread reply
 # from someone other than the asker, or a reply sent from the dashboard's Reply button, marks the
 # ask answered; the scheduler (the comms watcher) fetches the replies under open asks each cycle;
 # each click on the dashboard reloads the settings and builds a fresh adapter and outbox.
 export COMMS_ENGINE_REPO=https://github.com/dmvevents/communication-engine
-export COMMS_ENGINE_SHA=1156a40ca7021cbae9a4e89f42a5b0478bd2c86f
+export COMMS_ENGINE_SHA=6faed33e5e7477c861b7e6d96f08a4cf08e09da3
 export COMMS_HOME=/opt/comms
 # streamlit runs in its own Python 3.12 environment, /opt/comms-venv (uv-managed): the base image's python3 is 3.10, and
 # pillow 13 - streamlit's image library; 12.x carried 5 CRITICAL and 23 HIGH findings in the CVE scan (docs/manual/supply-chain.md "CVE scan") -
@@ -57,10 +58,7 @@ fi
 # --check --reverse <patch>` succeeds only while a patch is applied). Each file holds the commits of one engine change this
 # image needs before the pin can move past it, exported with `git format-patch`; it applies with `apply --check` first and
 # fails the build loud when it does not. Delete a patch and move COMMS_ENGINE_SHA past its merge in the same commit.
-#   0001-thread-answered-at-ingest.patch - an engine change released in its v0.2.0: a message that has a thread is
-#   answered (threaded_is_answered, default on): an ask whose polled row shows a reply from someone other than the
-#   asker is tied at ingest with no replies call, and in the thread sweep any such reply answers, a question included
-#   (docs/comms/README.md "What unanswered means"). Delete it when the pin moves to v0.2.0 or later.
+#   (none at this pin: 0001-thread-answered-at-ingest.patch was removed when the pin moved to v0.2.1, which carries it)
 for PATCH in /setup/comms-patches/*.patch; do
 	[ -f "${PATCH}" ] || continue
 	if ! git -C ${COMMS_HOME} apply --check "${PATCH}"; then
