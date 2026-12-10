@@ -252,7 +252,9 @@
   function showAnswer(action, res) {
     var a = res.after, state = a ? 'Read back: the loop is ' + a.state + (a.phase ? ' (' + String(a.phase).toLowerCase() + ')' : '') +
       (a.pid ? ', pid ' + a.pid : '') + '; the STOP flag is ' + (a.stop_flag ? 'set' : 'not set') + '.' : '';
-    fill('act-result', [pill(res.result || 'failed'), ' ', el('span', { text: ACT[action] + ': ' + (res.message || 'no answer') }),
+    // "no-goal" is neither done nor failed: nothing to fire on, the loop stays stopped - a neutral notice, not a failure
+    var mark = res.result === 'no-goal' ? pill('no-goal', 'no open goal') : pill(res.result || 'failed');
+    fill('act-result', [mark, ' ', el('span', { text: ACT[action] + ': ' + (res.message || 'no answer') }),
       state ? el('span', { cls: 'd', text: state }) : null,
       res.output ? el('details', { 'data-key': 'act-output' }, [el('summary', { 'data-key': 'act-output-summary', text: 'what ' + res.script + ' printed' }),
         el('pre', { cls: 'notes', text: res.output })]) : null]);

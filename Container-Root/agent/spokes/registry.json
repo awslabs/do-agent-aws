@@ -45,7 +45,7 @@
    "task": "poll the configured Slack channels, classify and journal every message, keep the answered state true, hand agent each open ask, and stage replies to the outbox for the human GO - never send",
    "charter": "/agent/charters/conversations/charter.md",
    "source": "https://github.com/dmvevents/communication-engine",
-   "ref": "1156a40ca7021cbae9a4e89f42a5b0478bd2c86f",
+   "ref": "6faed33e5e7477c861b7e6d96f08a4cf08e09da3",
    "cycle": "/agent/charters/conversations/loop.sh",
    "cadence_sec": 60,
    "requires": ["SLACK_BOT_TOKEN", "SLACK_CHANNELS"],
@@ -55,7 +55,7 @@
    "title": "Conversations spoke",
    "tile": "Conversations",
    "agent_process": "claude",
-   "note": "The communication engine at the charter's ref, cloned anonymously into its workdir's repo/. The ref is the engine's tag v0.1.0, the same commit install-comms.sh pins; the loopback Slack stub the loop's --stub-test needs came with v0.2.0, so that self-test does not run against it. On by default; with SLACK_BOT_TOKEN or SLACK_CHANNELS unset it waits for Slack: its session runs, its cycle does not."
+   "note": "The communication engine at the charter's ref, cloned anonymously into its workdir's repo/. The ref is the public repository's tag v0.2.1, the same commit install-comms.sh pins. On by default; with SLACK_BOT_TOKEN or SLACK_CHANNELS unset it waits for Slack: its session runs, its cycle does not."
   },
   {
    "session_name": "insights",

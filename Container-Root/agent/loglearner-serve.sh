@@ -112,17 +112,48 @@ else
 	echo "loglearner-serve: no starter rules at ${LOGLEARNER_SEED_PACK:-<unset>} - instinct bank left as is"
 fi
 
-# First index before the dashboard answers, so the first page is not "no index yet". A failing
-# indexer is logged and does not stop the dashboard: an empty corpus is a valid state.
-echo "loglearner-serve: indexing ${HOME}/.claude/projects -> ${LOGLEARNER_DB}"
-python3 dashboard/indexer.py --db "${LOGLEARNER_DB}" || echo "loglearner-serve: indexer failed (rc=$?); serving the existing index"
+# One index run, logged (G145, 2026-11-14): start and end with a UTC stamp, the indexer's summary line and whatever
+# else it wrote that is not a progress line (a failed run's traceback tail names its cause) and the exit code go to
+# this script's own log, never to /dev/null. $1 = label (start|periodic), the rest = indexer options.
+run_index() {
+	local label=$1 out rc t0
+	shift
+	out=$(mktemp /tmp/loglearner-index-XXXXXX.log)
+	echo "loglearner-serve: index run (${label}) start $(date -u +%Y-%m-%dT%H:%M:%SZ) -> ${LOGLEARNER_DB}"
+	t0=$(date +%s)
+	python3 dashboard/indexer.py --db "${LOGLEARNER_DB}" "$@" > "${out}" 2>&1
+	rc=$?
+	grep -v '^  \.\.\.' "${out}" | tail -n 6 | sed 's/^/loglearner-serve: indexer: /'
+	echo "loglearner-serve: index run (${label}) end $(date -u +%Y-%m-%dT%H:%M:%SZ) rc=${rc} after $(( $(date +%s) - t0 ))s"
+	rm -f "${out:?}"
+	return "${rc}"
+}
 
-if [ "${LOGLEARNER_INDEX_INTERVAL}" -gt 0 ] 2>/dev/null; then
+# Start order (G145): with an index.db already on the /wd volume the dashboard answers first and the first index run
+# refreshes it behind it, so the home tiles read the contract within seconds of a container start instead of
+# 'not answering' for the minutes a full run takes; with no index.db yet the first run stays in the foreground so the
+# first page is not "no index yet". A failing indexer is logged and does not stop the dashboard: an empty corpus is a
+# valid state. The periodic runs pass --skip-similarity-when-unchanged (indexer.py): a run that found nothing
+# changed keeps the previous similarity pairs/edges instead of rebuilding them.
+FIRST_INDEX_IN_BACKGROUND=false
+if [ -s "${LOGLEARNER_DB}" ]; then
+	FIRST_INDEX_IN_BACKGROUND=true
+	echo "loglearner-serve: existing index ${LOGLEARNER_DB} - the dashboard starts now, the first refresh runs behind it"
+else
+	run_index start || echo "loglearner-serve: indexer failed; serving the existing index"
+fi
+
+if [ "${FIRST_INDEX_IN_BACKGROUND}" == "true" ] || [ "${LOGLEARNER_INDEX_INTERVAL}" -gt 0 ] 2>/dev/null; then
 	(
-		while sleep "${LOGLEARNER_INDEX_INTERVAL}"; do
-			python3 dashboard/indexer.py --db "${LOGLEARNER_DB}" > /dev/null 2>&1 \
-				|| echo "loglearner-serve: periodic indexer run failed (rc=$?)"
-		done
+		if [ "${FIRST_INDEX_IN_BACKGROUND}" == "true" ]; then
+			run_index start || echo "loglearner-serve: indexer failed (first run); serving the existing index"
+		fi
+		if [ "${LOGLEARNER_INDEX_INTERVAL}" -gt 0 ] 2>/dev/null; then
+			while sleep "${LOGLEARNER_INDEX_INTERVAL}"; do
+				run_index periodic --skip-similarity-when-unchanged \
+					|| echo "loglearner-serve: periodic indexer run failed - the indexer lines above name the cause"
+			done
+		fi
 	) &
 fi
 

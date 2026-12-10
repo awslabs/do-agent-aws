@@ -85,9 +85,9 @@ The session's own work between cycles is the conversation below; it never edits 
   it answers `agent`'s questions about loop health ("which loops are RED?", "health?") from the current `status.json`,
   quoting the row's detail and the Deck's health number, never guessing.
 - Nobody else, unless `agent` asks it to. It does not instruct other spokes; it does not type into any other session.
-- Message format: the harness bus envelope (version 1), through `/agent/bus.sh` — sender `loops`, recipient `agent`,
-  kind `alert` or `answer`, UTC time, text, and `reply_to` for answers. Every message is journaled where the dashboard
-  shows the last message.
+- Message format: the harness bus envelope (version 1), through `/agent/bus.sh`— sender `loops`, recipient `agent`, kind `alert`
+  or `answer`, UTC time, text, and `reply_to` for answers; until the bus exists, the session-to-session message of the
+  agent runtime, same fields in the text. Every message is journaled where the dashboard shows the last message.
 
 ## Rules every spoke carries
 

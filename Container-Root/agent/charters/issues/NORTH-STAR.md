@@ -10,7 +10,8 @@ reply with its evidence for a person, and posts only through the GO gate: a pers
 
 A row counts only when a tracked check exists that FAILS if the property is removed (the register's rule,
 `docs/NORTH-STAR.md`). A row without such a check scores **NO**, whatever the code looks like. **YES\*** below means
-the check exists and fails with the property removed; it becomes **YES** when it is recorded passing on main.
+the check exists on this change and fails with the property removed; it becomes **YES** when it passes on the merged
+main.
 
 ## The rows
 

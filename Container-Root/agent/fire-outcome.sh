@@ -29,6 +29,15 @@
 OUT=$1
 RC=$2
 [ -f "${OUT}" ] || { echo "error no fire output at ${OUT}"; exit 0; }
+# A stream-json record (loop.sh writes claude's --output-format stream-json into fire-N.jsonl and reduces it to the plain
+# fire-N.out with fire-transcript.py before calling this script; a record handed over directly, or a plain .out whose first
+# line is a JSON event, is reduced here the same way): the classification below reads the plain lines only
+PLAIN=""
+if head -c 8 "${OUT}" 2>/dev/null | grep -q '^{"type"'; then
+	PLAIN=$(mktemp 2>/dev/null || echo "/tmp/fire-outcome.$$")
+	if python3 -I "$(dirname "$0")/fire-transcript.py" "${OUT}" > "${PLAIN}" 2>/dev/null; then OUT=${PLAIN}; else rm -f "${PLAIN}"; PLAIN=""; fi
+fi
+trap '[ -z "${PLAIN}" ] || rm -f "${PLAIN}"' EXIT
 LINE=$(grep -m1 -E '^(API Error|Could not load AWS credentials)' "${OUT}")
 if [ -n "${LINE}" ]; then
 	COMPLAINT=$(printf '%s' "${LINE}" | sed -E 's/^API Error:? *//; s/[0-9]{12}/<account>/g' | cut -c1-120)

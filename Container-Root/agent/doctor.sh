@@ -16,7 +16,9 @@ if [ -r "${AGENT_DIR:-/agent}/secrets-env.sh" ]; then . "${AGENT_DIR:-/agent}/se
 #                 suffix, Claude Code's request for the 1M-token context window, is read and left out of the Bedrock call)
 #   git-identity  git var GIT_AUTHOR_IDENT, and whether GIT_USER_NAME / GIT_USER_EMAIL from the settings carry it
 #   eks           the kubeconfig and kubectl auth can-i; with none, aws eks list-clusters across regions; Headlamp's list
-#   slack         SLACK_BOT_TOKEN and SLACK_CHANNELS, then /agent/slack-doctor.sh (reads only, nothing is posted)
+#   slack         SLACK_BOT_TOKEN and SLACK_CHANNELS, then /agent/slack-doctor.sh (reads only, nothing is posted); a proven
+#                 connection with SLACK_ALLOWED_USERS empty is a GAP: nobody may instruct the agent (the list fails closed) -
+#                 unless no intake runs at all (SLACK_WATCH_ENABLED and SLACK_CHAT_ENABLED both off: a post-only deployment)
 #   github        gh auth status, and gh repo view for --repo and for every loaded package's repository
 #   memory        the memory API's health, the default seed's extraction state, and a known fact recalled
 #   packages      every shared knowledge package: the repositories cloned under /wd/knowledge, checked against their
@@ -757,6 +759,27 @@ except ValueError:
     SLACK_WAIT = 40.0
 
 
+def slack_allowlist():
+    """SLACK_ALLOWED_USERS as the watch reads it (slack-watch.sh PARSE_MESSAGES: split on commas and blanks). Returns the
+    state - none (empty: no person's message reaches the inbox, the list fails closed), everyone (a * in the list), ids -
+    and the ids."""
+    ids = [x for x in re.split(r"[\s,]+", ENV.get("SLACK_ALLOWED_USERS") or "") if x]
+    return ("none" if not ids else "everyone" if "*" in ids else "ids"), ids
+
+
+ALLOWLIST_FACT = {"none": "none (nobody may instruct the agent)", "everyone": "everyone in the channels (*)"}
+# the ids line to paste, and the * alternative as a COMMENT: a second export in the same block would win over the ids when
+# the block is pasted whole, and the remedy of a fail-closed gap must not open the agent to everyone by accident
+ALLOWLIST_HOST = ["export SLACK_ALLOWED_USERS=<user id>,<user id>   # the people who may instruct the agent (U...: a profile's ... menu, Copy member ID)",
+                  "# or, to admit every person in SLACK_CHANNELS knowingly: export SLACK_ALLOWED_USERS=*"]
+
+
+def slack_gate_on(name):
+    """A Slack gate as /agent/slack-gates.sh decides it once the token and the channels are set: true, auto or unset = on,
+    anything else = off (false, or a value the gates refuse)."""
+    return (ENV.get(name) or "").strip() in ("true", "auto", "")
+
+
 def slack_host(rows=None):
     """The person's Slack steps: the app from the manifest the skill ships, its token, the channels, the settings."""
     manifest = os.path.join(SKILL_DIR, "slack-app-manifest.yaml")
@@ -767,7 +790,8 @@ def slack_host(rows=None):
              CHECKOUT, "export SLACK_BOT_TOKEN=<the xoxb- token>   # in this shell, or in .env.local (kept out of git)",
              SETTINGS + " the channel ids, comma-separated, no spaces, and a test channel of your own:",
              "export SLACK_CHANNELS=<channel id>,<channel id>",
-             "export SLACK_TEST_CHANNEL=<channel id>   # for the doctor's --post-test round-trip only; may equal one above"]
+             "export SLACK_TEST_CHANNEL=<channel id>   # for the doctor's --post-test round-trip only; may equal one above",
+             "export SLACK_ALLOWED_USERS=<user id>,<user id>   # who may instruct the agent: empty admits nobody, * every person in the channels"]
     if "SPOKE_COMMS" in ENV:
         steps.append("export SPOKE_COMMS=true   # start the comms spoke (off by default: it costs calls and tokens)")
     return steps + RESTART[1:]
@@ -782,7 +806,9 @@ def check_slack():
               "# chat:write the agent answers in its thread (/agent/slack-chat-status.sh)",
               "/agent/doctor.sh --check slack"]
     kind = ", a bot token" if token.startswith("xoxb-") else (", a user token" if token.startswith("xoxp-") else "")
-    facts = {"token": f"set ({len(token)} characters{kind})" if token else "not set", "channels": len(chans)}
+    state, ids = slack_allowlist()
+    facts = {"token": f"set ({len(token)} characters{kind})" if token else "not set", "channels": len(chans),
+             "allowed_users": ALLOWLIST_FACT.get(state) or f"{len(ids)} id(s)"}
     if not token or not chans:
         missing = " and ".join(n for n, v in (("SLACK_BOT_TOKEN", token), ("SLACK_CHANNELS", chans)) if not v)
         return result("GAP", f"not connected: no {missing}", host=slack_host(), verify=verify, facts=facts, doc=SLACK_DOC)
@@ -806,8 +832,22 @@ def check_slack():
     done = [f"slack-doctor.sh (reads only, at most {SLACK_WAIT:g} s): exit {rc}, {len(rows)} row(s)"
             + (f", first gap: {gaps[0][1]}" if gaps else "")]
     if rc == 0 and rows and not gaps:
-        return result("PASS", f"token, scopes and {len(chans)} channel(s) proven (slack-doctor.sh); {scope_set}",
-                      done=done, verify=verify, facts=facts)
+        proven = f"token, scopes and {len(chans)} channel(s) proven (slack-doctor.sh); {scope_set}"
+        # the connection is proven; who may instruct the agent through it is the list's state (slack-watch.sh: an empty list
+        # admits no person, so a connected agent with it empty answers nobody - a GAP with the two lines that end it)
+        if state == "none":
+            # the one case where an empty list is right: no intake runs at all - the watch gate off AND the chat gate off (the
+            # chat responder runs the watch as its own intake), a post-only deployment - so there is nobody to allow
+            if not slack_gate_on("SLACK_WATCH_ENABLED") and not slack_gate_on("SLACK_CHAT_ENABLED"):
+                facts["allowed_users"] = "none (no intake runs: post-only)"
+                return result("PASS", f"{proven}; no intake runs (SLACK_WATCH_ENABLED={ENV.get('SLACK_WATCH_ENABLED')}, "
+                              f"SLACK_CHAT_ENABLED={ENV.get('SLACK_CHAT_ENABLED')}): the agent posts only, SLACK_ALLOWED_USERS is not in use",
+                              done=done, verify=verify, facts=facts)
+            return result("GAP", f"connected, but nobody is allowed to instruct the agent: set SLACK_ALLOWED_USERS ({proven})",
+                          host=[CHECKOUT, SETTINGS] + ALLOWLIST_HOST + RESTART[1:], done=done, verify=verify, facts=facts, doc=SLACK_DOC)
+        who = ("every person in the channels may instruct the agent (SLACK_ALLOWED_USERS=*)" if state == "everyone"
+               else f"{len(ids)} person(s) may instruct the agent (SLACK_ALLOWED_USERS)")
+        return result("PASS", f"{proven}; {who}", done=done, verify=verify, facts=facts)
     if rc == 124:
         return result("GAP", f"slack-doctor.sh did not finish within {SLACK_WAIT:g} s: the Slack API answers slowly or not "
                       "at all from here (network, DNS or a proxy)", verify=verify, done=done, facts=facts, doc=SLACK_DOC)

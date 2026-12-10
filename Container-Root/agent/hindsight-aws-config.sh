@@ -27,6 +27,10 @@ if [ ! -d "${HINDSIGHT_AWS_SRC}" ]; then
 	echo "hindsight aws config: no ${HINDSIGHT_AWS_SRC} - nothing to copy (the instance role or AWS_* variables serve the API)"
 	exit 0
 fi
+if ! id hindsight > /dev/null 2>&1; then
+	echo "hindsight aws config: no hindsight user - nothing to do"
+	exit 0
+fi
 TMP="${HINDSIGHT_AWS_DST:?}.tmp.$$"
 rm -rf "${TMP:?}"
 if ! cp -a "${HINDSIGHT_AWS_SRC}" "${TMP}" 2>/dev/null; then

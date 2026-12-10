@@ -80,6 +80,8 @@ case "${TO}" in
 		# the sandbox goes with its containers and its sandbox-scoped secrets, as the docker target's stop removes the
 		# container; `sbx stop ${SANDBOX_NAME}` is the keep-state alternative (to/sandbox/README.md "TO=sandbox")
 		CMD="${SBX} rm --force ${SANDBOX_NAME}"
+		# Clean up token scripts after sbx removes the sandbox and its secrets
+		CLEANUP_CMD="./to/sandbox/cleanup-secrets.sh ${SANDBOX_NAME}"
 		;;
 	*)
                 checkTO "${TO}"
@@ -97,11 +99,13 @@ esac
 if [ "${VERBOSE}" == "true" ]; then
         [ -n "${LEDGER_CMD}" ] && echo "${LEDGER_CMD}"
         echo "${CMD}"
+        [ -n "${CLEANUP_CMD:-}" ] && echo "${CLEANUP_CMD}"
 fi
 
 if [ "${DRY_RUN}" == "false" ]; then
         [ -n "${LEDGER_CMD}" ] && { timeout 60 ${LEDGER_CMD} > /dev/null 2>&1 || true; }
         eval "${CMD}"
+        [ -n "${CLEANUP_CMD:-}" ] && eval "${CLEANUP_CMD}"
 fi
 
 # docker target: the kanban board's sidecars too, by the names run.sh gave them and only when they carry this

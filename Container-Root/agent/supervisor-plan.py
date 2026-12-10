@@ -69,6 +69,11 @@ ACCOUNT_DIGITS = re.compile(r"\baccount\s+(?:\.\.\.)?(\d{4,12})\b", re.I)
 PROFILE = re.compile(r"(--profile|\bprofile)\s+([A-Za-z0-9][A-Za-z0-9_.-]*)", re.I)
 ACCOUNT_WORD = re.compile(r"--account\s+([A-Za-z0-9_-]+)|\b(vended|sa)\s+account\b|\baccount\s+(vended|sa)\b", re.I)
 NOTE_GOAL_REF = re.compile(r"\bG(\d+)\b|\bline\s+(\d+)\b")
+# A notes line's date (`- 2026-11-13 ~05:40Z fire 3206 ...`), the planner's own id form `G<n> (line <L>)`, and a goal
+# hash as the worker prompt (`hash <h>`) and the plan (`h=<h>`) print it (G121 of 2026-11-13: the notes-keys drift)
+NOTE_DATE = re.compile(r"^\s*[-*]\s+(\d{4}-\d{2}-\d{2})\b")
+NOTE_ID_FORM = re.compile(r"\bG(\d+)\s*\(line\s+(\d+)\)")
+HASH_TOKEN = re.compile(r"(?<![0-9a-f])[0-9a-f]{12}(?![0-9a-f])")
 
 
 def utc():
@@ -164,6 +169,39 @@ def reduce_path(p):
     return "/" + "/".join(parts[:3])
 
 
+def write_roots():
+    """The roots under which a goal WRITES - the checkouts (<workdir>/projects, the source tree and its wd/projects
+    checkouts), the loop's record dirs and the shared folder. Everything else a goal text or a notes line mentions is
+    read (the Slack journals, /agent tools, the knowledge files, the memory files, /dev, /usr, a URL path such as
+    /v1/chat/completions) and is no planning resource: two goals that read the same file run side by side. The roots
+    follow the harness settings so another deployment's directories are honoured."""
+    loop_dir = (os.environ.get("AUTONOMY_LOOP_DIR") or "/wd/loop").rstrip("/") or "/wd/loop"
+    files_dir = (os.environ.get("FILES_DIR") or "/wd/files").rstrip("/") or "/wd/files"
+    workdir = (os.environ.get("AUTONOMY_LOOP_WORKDIR") or "/wd").rstrip("/") or "/wd"
+    # the shipped defaults always count (a goal text names the paths of the deployment it was written in; a test's
+    # temp loop dir must not turn /wd/loop/<record dir> into a non-resource), the settings add this deployment's own
+    return tuple(dict.fromkeys(("/wd/projects", "/aws-do-agent", "/wd/loop", "/wd/files", workdir + "/projects", loop_dir, files_dir)))
+
+
+def loop_state_paths():
+    """The loop's own files under AUTONOMY_LOOP_DIR (and under the shipped /wd/loop): every fire reads or appends them
+    through the gated writers, so they are shared by construction and never a reason to chain two goals."""
+    loop_dir = (os.environ.get("AUTONOMY_LOOP_DIR") or "/wd/loop").rstrip("/") or "/wd/loop"
+    names = ("notes.md", "loop.log", "loop.state", "loop.pid", "STOP", "WAKE", "locks", "goal-watch.log", "bus.err",
+             "inbox.jsonl", "inbox.lock", "cycle")
+    return frozenset([d + "/" + x for d in {"/wd/loop", loop_dir} for x in names])
+
+
+def writes_path(reduced):
+    """True when the reduced path is a resource a goal writes (write_roots) and not a loop state file."""
+    if reduced in loop_state_paths():
+        return False
+    for root in write_roots():
+        if reduced == root or reduced.startswith(root + "/"):
+            return True
+    return False
+
+
 def extract_keys(text, kinds=("path", "thread", "answer", "account")):
     keys = set()
     if "path" in kinds:
@@ -207,9 +245,28 @@ def goal_markers(g):
     return prio, serial, after
 
 
+def goal_filed_date(g):
+    """`YYYY-MM-DD` the goal was filed - the Slack ts of its `(from Slack <channel> <ts>)` marker, the time of the
+    thread root it came from (a lower bound: the goal is never older than its thread). None when the text has none."""
+    m = FROM_SLACK.search(g["text"] + "\n" + g.get("body", ""))
+    if not m:
+        return None
+    return time.strftime("%Y-%m-%d", time.gmtime(float(m.group(2))))
+
+
 def notes_keys_by_goal(notes_path, tail, goals):
-    """{goal index: set(path:/thread: keys)} from the last `tail` notes lines that name a goal by G<index>, G<line>
-    (the notes' own convention) or `line <L>`. A lead, not a measurement: over-attaching only merges more."""
+    """{goal index: set(path:/thread: keys)} from the last `tail` notes lines. A line lends its keys to a goal when it
+    names that goal
+      (a) by its hash - the 12-hex `hash <h>` of the worker prompt or `h=<h>` of the plan (every goal so named gets
+          the keys), or
+      (b) by the planner's own id form `G<n> (line <L>)`, both numbers of the current file, or
+      (c) by a bare `G<n>` / `line <L>` label on a line dated (its leading `- YYYY-MM-DD`) on or after the day the goal
+          was filed (goal_filed_date) - and, for (b) and (c), the line names no OTHER goal: a line naming several goals
+          (a worker's `G111-G121 = lines 126-136`) is a batch line whose paths belong to the batch, not to one goal.
+    Until 2026-11-13 a bare label attached a line's keys to whatever goal carried that G<n> or line number TODAY: the
+    2026-11-10 lines `G111 line 111` (a Nemotron goal) lent their paths to the G111 of 2026-11-13 (a workshop scan
+    finding), and every batch line named all its goals, so one over-merged chain stayed one chain for ever. A bare label
+    older than the goal, or on a goal without a filing ts, is ignored. Still a lead, not a measurement."""
     out = {}
     if not notes_path or not os.path.exists(notes_path):
         return out, 0
@@ -219,19 +276,35 @@ def notes_keys_by_goal(notes_path, tail, goals):
         lines = lines[-tail:]
     by_index = {g["index"]: g for g in goals}
     by_line = {g["line"]: g for g in goals}
+    by_hash = {g["hash"]: g for g in goals}
+    filed = {g["index"]: goal_filed_date(g) for g in goals}
     for line in lines:
-        refs = set()
+        dm = NOTE_DATE.match(line)
+        line_date = dm.group(1) if dm else None
+        hashed = {by_hash[h]["index"] for h in HASH_TOKEN.findall(line) if h in by_hash}
+        id_form = set()
+        for a, b in NOTE_ID_FORM.findall(line):
+            g = by_index.get(int(a))
+            if g is not None and g["line"] == int(b):
+                id_form.add(g["index"])
+        labelled = set()
         for a, b in NOTE_GOAL_REF.findall(line):
-            if a:
-                n = int(a)
-                if n in by_index:
-                    refs.add(n)
-                if n in by_line:
-                    refs.add(by_line[n]["index"])
-            if b:
-                n = int(b)
-                if n in by_line:
-                    refs.add(by_line[n]["index"])
+            n = int(a or b)
+            if a and n in by_index:
+                labelled.add(n)
+            if n in by_line:
+                labelled.add(by_line[n]["index"])
+        labelled -= id_form
+        dated = set()
+        for idx in labelled:
+            fd = filed.get(idx)
+            if fd is not None and line_date is not None and line_date >= fd:
+                dated.add(idx)
+        by_label = id_form | dated
+        named = id_form | labelled | hashed
+        refs = set(hashed)
+        if len(named) == 1 and by_label:
+            refs |= by_label
         if not refs:
             continue
         keys = extract_keys(line, kinds=("path", "thread"))
@@ -649,7 +722,7 @@ def mark_done(goals_path, target, note=None, allowed=None, lock_path=None, out=s
     return 0
 
 
-# ------------------------------------------------------------------ --selftest
+# ------------------------------------------------------------------ --selftest (DESIGN.md section 12)
 FIXTURE = """# Goals (supervisor-plan selftest fixture)
 
 ## Goals from Slack
@@ -668,7 +741,11 @@ FIXTURE = """# Goals (supervisor-plan selftest fixture)
 """
 FIXTURE_NOTES = """- 2026-11-05 ~06:00Z fire 3001 (G3 line 7 OPEN): wrote /wd/files/gamma-reports/draft.md; next: finish the runbook.
 - 2026-11-05 ~06:05Z fire 3002 (G7 line 11 OPEN): read the dashboard docs, nothing written yet.
+- 2026-10-20 ~10:00Z fire 2900 (G2 line 6 DONE): the beta of that week - wrote /wd/loop/old-beta/RESULT.md (a label older than today's G2: lends nothing).
+- 2026-11-05 ~06:10Z fire 3003 (G1-G3 = lines 5-7 OPEN): a batch line - /wd/loop/batch-records/x.md and /wd/slack/processed.jsonl (names two goals: lends nothing).
+- 2026-11-05 ~06:12Z fire 3004 (G2 (line 6) OPEN): the id form - wrote /wd/files/beta-reports/latency.md; read /agent/goals-mark.sh and /wd/loop/notes.md.
 """
+FIXTURE_NOTES_HASH = "- 2026-11-05 ~06:15Z fire 3005 (hash %s): wrote /wd/files/alpha-reports/a.md; read /wd/slack/processed.jsonl, /agent/goals-mark.sh, /dev/shm and /v1/chat/completions.\n"
 
 
 class _Args:
@@ -723,6 +800,28 @@ def selftest():
         check("notes: the notes line naming G3 adds its path key to G3 only",
               "path:/wd/files/gamma-reports" in g3["resources_notes"] and not any("gamma-reports" in k for g in p["open"] if g["index"] != 3 for k in g["resources"]), str(g3["resources_notes"]))
         check("notes: a notes key never merges groups here", len(p["groups"]) == 5)
+        # the 2026-11-13 rules (G121): no key from a label older than the goal, from a batch line, or for a read-only path
+        g2 = next(g for g in p["open"] if g["index"] == 2)
+        check("notes: a bare label on a line dated before the goal was filed lends nothing (G2 line 6 of 2026-10-20)",
+              not any("old-beta" in k for g in p["open"] for k in g["resources"]), str([g["resources_notes"] for g in p["open"]]))
+        check("notes: a line naming several goals (G1-G3) lends nothing to any of them",
+              not any("batch-records" in k for g in p["open"] for k in g["resources"]), str([g["resources_notes"] for g in p["open"]]))
+        check("notes: the id form `G2 (line 6)` lends its write path and not the read-only /agent and notes.md paths",
+              g2["resources_notes"] == ["path:/wd/files/beta-reports"], str(g2["resources_notes"]))
+        npath_h = os.path.join(d, "notes-hash.md")
+        with open(npath_h, "w", encoding="utf-8") as f:
+            f.write(FIXTURE_NOTES + FIXTURE_NOTES_HASH % goals[0]["hash"])
+        nk_h, _n = notes_keys_by_goal(npath_h, 200, goals)
+        check("notes: a line naming G1 by its hash lends its write path only (no journal, /agent, /dev or URL path)",
+              nk_h.get(1) == {"path:/wd/files/alpha-reports"} and nk_h.get(2) == {"path:/wd/files/beta-reports"}, str(nk_h))
+        check("keys: read-only paths (Slack journals, /agent tools, the loop's notes.md, /dev, a URL path, the memory files) are no resources",
+              extract_keys("see /agent/goals-mark.sh, /wd/slack/processed.jsonl, /wd/loop/notes.md, /dev/shm, /v1/chat/completions, "
+                           "/root/.claude/projects/-wd/memory/x.md, /usr/local/bin/node and /wd/loop/alpha/README.md") == {"path:/wd/loop/alpha"},
+              str(sorted(extract_keys("see /agent/goals-mark.sh, /wd/slack/processed.jsonl, /wd/loop/notes.md, /dev/shm, /v1/chat/completions, /root/.claude/projects/-wd/memory/x.md, /usr/local/bin/node and /wd/loop/alpha/README.md"))))
+        check("keys: a checkout under the source tree, the source tree itself, a /wd/projects checkout and a shared-folder dir stay resources",
+              extract_keys("/aws-do-agent/wd/projects/workshopstudio/demo/static/a.yaml, /aws-do-agent/.env, /wd/projects/x/y/z and /wd/files/demo-2026-11-13/r.md")
+              == {"path:/aws-do-agent/wd/projects/workshopstudio/demo", "path:/aws-do-agent", "path:/wd/projects/x/y", "path:/wd/files/demo-2026-11-13"},
+              str(sorted(extract_keys("/aws-do-agent/wd/projects/workshopstudio/demo/static/a.yaml, /aws-do-agent/.env, /wd/projects/x/y/z and /wd/files/demo-2026-11-13/r.md"))))
         # locks: hold G1's path lock -> its group is blocked, the next free group takes the slot
         fd = os.open(lock_path_for(lpath, "path:/wd/loop/alpha"), os.O_RDWR | os.O_CREAT, 0o644)
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -885,7 +984,7 @@ def main(argv=None):
     ap.add_argument("--allowed-hashes", help="for --mark: the space-separated goal hashes this worker owns (WORKER_GOAL_HASHES); empty = refuse every goal")
     ap.add_argument("--unpark", metavar="G<n>|L<line>", help="clear that goal's parking and strikes (the write behind goals-add.sh --unpark)")
     ap.add_argument("--supervisor-dir", help="for --unpark: the directory holding parked and strikes.tsv (${AUTONOMY_LOOP_DIR}/supervisor)")
-    ap.add_argument("--selftest", action="store_true", help="run the built-in fixture; exit 0 = pass")
+    ap.add_argument("--selftest", action="store_true", help="run the DESIGN.md section 12 fixture; exit 0 = pass")
     args = ap.parse_args(argv)
     if args.selftest:
         return selftest()

@@ -48,7 +48,7 @@ def main(argv=None):
     def run(cmd, env_extra=None):
         env = dict(os.environ)
         env.update(env_extra or {})
-        r = subprocess.run(["bash", *cmd], capture_output=True, text=True, env=env)
+        r = subprocess.run(["bash"] + cmd, capture_output=True, text=True, env=env)
         return r.returncode, r.stdout.strip(), r.stderr.strip()
 
     def items(p):

@@ -60,6 +60,10 @@ container checks the installed token's scopes against that manifest, and each ch
    * `files:write` - attach a file as the bot with `/agent/slack-upload.sh` (section 9a; only if the agent should hand
      over charts or reports in Slack). Adding a scope to an installed app takes effect on **reinstall**, and the doctor
      reads the granted scopes from the live token (`auth.test`), never from the manifest file
+   * `reactions:write` - acknowledge a person's message with an eyes reaction the moment the chat responder fetches it, and a
+     white_check_mark when the answer lands (section 6a). `SLACK_CHAT_ACK=auto` picks the reaction when the live token carries
+     this scope, else one short thread reply `Got it HH:MMZ - answering now`, which needs `chat:write` only. An opt-in: it takes
+     effect on reinstall, and the doctor's `reactions:write` row says which form the responder will use
 
    These are the manifest's scopes, the ones `/agent/slack-doctor.sh` checks for.
 
@@ -208,7 +212,10 @@ Channel C0123ABCDEF: 0 new message(s), 0 thread reply(ies); cursor=176... thread
 Watch complete: <UTC> new=0 replies=0 inbox=0
 ```
 
-Any `ERROR:` line here instead is diagnosable in the troubleshooting table below.
+Any `ERROR:` line here instead is diagnosable in the troubleshooting table below. `allowlist=` names the state of
+`SLACK_ALLOWED_USERS`: the number of ids, `everyone` for a `*`, or `none` - and with `none` step 3 below shows your message
+as `left_out=1` and `inbox=0`, because an empty list admits nobody (section 4). Your own user id must be in the list for
+this ladder.
 
 **Step 2 - post a test message yourself** in the watched channel, as yourself, e.g.
 `test message for the agent`.
@@ -301,14 +308,17 @@ any `.env` change: `./stop.sh && ./run.sh`. Where to see it working:
 
 Whether and how to respond is the agent's decision; the ability to respond at all stays behind
 `SLACK_POST_ENABLED`. The shipped fire and the shipped responder run with their safe values (docs/manual/autonomy.md "Autonomy
-loop"; `--dangerously-skip-permissions` with `IS_SANDBOX=1` is the opt-in in `.env.local`). Under the safe value each claude call is allowed to run exactly the scripts it needs: the fire's call
+loop": the default again since the security review of 2026-11-11, H-2); the opt-in `--dangerously-skip-permissions`,
+with `IS_SANDBOX=1` in the environment, runs `/agent/slack-post.sh` without a rule - set `SLACK_ALLOWED_USERS` before
+opting in, so only the people it names can instruct the agent. Under the safe value each claude call is allowed to run exactly the scripts it needs: the fire's call
 `/agent/slack-post.sh` and `/agent/slack-upload.sh` (the safe `AUTONOMY_LOOP_CLAUDE_OPTS` is `--allowedTools
 Bash(/agent/slack-post.sh:*) Bash(/agent/slack-upload.sh:*) Bash(/agent/recall.sh:*) Bash(/agent/bus-answer.sh:*) --permission-mode acceptEdits`: the
 two Slack scripts, the recall script and the bus command a fire answers its inbox with), the responder's call
 `/agent/slack-post.sh`, `/agent/slack-upload.sh` and `/agent/goals-add.sh` (the safe `SLACK_CHAT_CLAUDE_OPTS`, its shipped
-default; with the opt-in, every person `SLACK_ALLOWED_USERS` names can have the responder run commands in the container, with
-the container's credentials). Only those people's messages reach the inbox at all: `SLACK_ALLOWED_USERS` (comma-separated
-user IDs, or `anyone`; empty, the default, takes no one's), and never another bot's (docs/manual/channels.md "Slack connectivity"). Everything
+default; with the opt-in `--dangerously-skip-permissions` anyone whose messages reach the agent - `SLACK_ALLOWED_USERS`,
+nobody while it is empty, every person in `SLACK_CHANNELS` with a `*` - can have the responder run commands in the container, with the
+container's credentials, and a long reply holds the responder's queue (status, goals and help included) for up to its
+timeout, since replies are answered one at a time). Everything
 else stays under `acceptEdits`, which in headless mode denies Bash calls outright. Two consequences:
 an override of either variable that uses `acceptEdits` must keep its rules if the agent is meant to reply (and record
 goals), and - because `--allowedTools` is variadic and swallows a positional prompt that follows it - both

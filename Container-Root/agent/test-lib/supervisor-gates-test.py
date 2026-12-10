@@ -49,7 +49,7 @@ def main(argv=None):
         env.update(env_extra or {})
         for k in unset:
             env.pop(k, None)
-        r = subprocess.run(["bash", *cmd], capture_output=True, text=True, env=env)
+        r = subprocess.run(["bash"] + cmd, capture_output=True, text=True, env=env)
         return r.returncode, r.stdout.strip(), r.stderr.strip()
 
     with tempfile.TemporaryDirectory(prefix="supervisor-gates-test-") as d:

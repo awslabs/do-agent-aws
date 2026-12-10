@@ -66,7 +66,7 @@ moves back the day the check is deleted, skipped or turned into a check that can
   (`AUTONOMY_LOOP=true`, or Slack configured), and the fact the agent's memory gains from a goal is observed, not yet
   checked.
 * The README-only path (NS-3) was last run on a brand-new host on 2026-10-13 and failed; the preflight that names the
-  missing prerequisites has shipped since, the re-run on a brand-new host is pending, and the row stays FAIL until one
+  missing prerequisites has merged since, the re-run on a brand-new host is pending, and the row stays FAIL until one
   passes.
 * Nothing leaks (NS-4) is proven for the tree, the shipped seed and the vendored LogLearner tree, each with a planted
   control; the scan over the whole image and over commit messages is not a tracked check yet.
@@ -109,8 +109,8 @@ shows the same table.
 
 | Component | Agent | Where its North Star lives | As of | State |
 |---|---|---|---|---|
-| communication-engine | `conversations` | https://github.com/dmvevents/communication-engine/blob/1156a40ca7021cbae9a4e89f42a5b0478bd2c86f/docs/NORTH-STAR.md, at the commit Container-Root/setup/install-comms.sh pins (the image's clone at /opt/comms carries the same file) | 2026-10-14 | five ordered priorities and the ways to falsify it; last changed 2026-09-02, before the write surface (a person's click sends a staged reply, 2026-09-04) that the pinned commit carries, which its open items do not reflect yet |
-| tmux-agent | `sessions` | https://github.com/dmvevents/tmux-agent-public/blob/92113b54b755cffc7666c0f475cb706b38d9ade9/docs/NORTH-STAR.md, at the commit the dashboard vendored under Container-Root/opt/tmux-agent is built from (that copy links the document and does not carry it) | 2026-10-14 | one sentence, four non-negotiables and its own definition of done; it records that its GA claim rests on adoption by a stranger, a property its 2026-08-27 refutation run found never measured |
+| communication-engine | `conversations` | https://github.com/dmvevents/communication-engine/blob/6faed33e5e7477c861b7e6d96f08a4cf08e09da3/docs/NORTH-STAR.md, at the commit Container-Root/setup/install-comms.sh pins (the image's clone at /opt/comms carries the same file) | 2026-10-14 | five ordered priorities and the ways to falsify it; last changed 2026-09-02, before the write surface (a person's click sends a staged reply, 2026-09-04) that the pinned commit carries, which its open items do not reflect yet |
+| tmux-agent | `sessions` | https://github.com/dmvevents/tmux-agent-public/blob/4e60513ddff40c2e69d5482d8f254ab16f2f0895/docs/NORTH-STAR.md, at the commit the dashboard vendored under Container-Root/opt/tmux-agent is built from (that copy links the document and does not carry it) | 2026-10-14 | one sentence, four non-negotiables and its own definition of done; it records that its GA claim rests on adoption by a stranger, a property its 2026-08-27 refutation run found never measured |
 | LogLearner | `insights` | the LogLearner source repository, which is private; the minimal runtime vendored under Container-Root/opt/loglearner carries no North Star document | 2026-10-14 | not read here: the vendored docs cite two of its gates, N4 (an inventory of every path data can leave the host, audited 2026-08-27) and N5 (the knowledge lifecycle, closed 2026-08-27) |
 | Loop Deck | `loops` | the Loop Deck's source repository, which is private; its statement also ships with the loops spoke at Container-Root/agent/charters/loops/NORTH-STAR.md, and the release tree vendored under Container-Root/opt/loop-deck carries none | 2026-10-14 | one statement paragraph, written 2026-10-14, which the loops agent's North Star above shortens; no scored rows yet |
 | clusters spoke | `clusters` | ships with the clusters spoke: its statement at Container-Root/agent/charters/clusters/NORTH-STAR.md, its scored rows with the spoke's private source | 2026-10-14 | 10 rows, 2 YES on 2026-10-14 (write verbs refused, and safe cache names for EKS-style contexts); seven have no automated check, and one has a check the running code does not pass yet |
@@ -128,3 +128,7 @@ credentials), `test18` (offline: a checked-off goal moves its
 card to Done, and back), `test17` (the seed scan and the vendored tree, with their planted controls), `test12` (the hub's
 session runs the claude CLI), `test16` (the home page, the Start here strip's loop sentence among it), `test-board` (the
 page, this file and the JSON agree) and `test-north-star` (the register keeps its own rule).
+
+The companion to this register is the release checklist, [docs/GA-RELEASE.md](GA-RELEASE.md): the merge order, the
+acceptance items with their failing controls, and the verification record. The North Star says what must be true; the
+checklist says what is left to make it true.

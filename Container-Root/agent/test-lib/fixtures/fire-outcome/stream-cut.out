@@ -1,0 +1,4 @@
+{"type": "system", "subtype": "init", "session_id": "s1", "tools": ["Bash"]}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Reading the goals file."}, {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "tail -n 3 /wd/loop/notes.md"}}]}}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Appending the notes line now."}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"te

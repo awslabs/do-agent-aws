@@ -22,7 +22,7 @@
       "check": "./test.sh (the in-container suite); Container-Root/test3.sh (two headless fires complete a goal against Bedrock, skipped without credentials); tools/fresh-deploy-proof/run-all.sh (a clean clone, ./build.sh, ./run.sh, every tile through 127.0.0.1:8000 and the suite, on a host that never saw the image); Container-Root/test22.sh checks 7b [plain-run-set] and 7c [killed-spoke-returns] (a plain start with .env's defaults runs a session for every enabled agent, and a killed spoke is back within 20 s)",
       "status": "YES*",
       "today": "PARTIAL",
-      "caveat": "a plain start with .env's defaults runs the hub, the supervisor and the spokes, and test22 checks 7b and 7c fail when one of them is missing or a killed spoke does not come back; on 2026-10-15 a fresh clone, before the issues spoke shipped (an empty HOME, the stock scripts and defaults, only the container name, image tag and home port renamed to share a host), built, and ./run.sh started all seven sessions with every service up and the supervisor's pass at 5 of 6 live, conversations waiting for Slack; its ./test.sh passed 40 of 44 tests with one skip, test3's two fires answering through Bedrock: test9 and test16 fail on the renamed home port and pass with the default, and test18 failed once and passed alone; three fresh clones on 2026-10-14 (an empty HOME, the stock scripts) built and ran with every tile up (13, 14 and 15 tiles) and the agent answered through Bedrock from the chat page; the ./test.sh failures recorded on them, and two found after them, have their fixes in the tree; the proof driver's last recorded runs predate the agent stack"
+      "caveat": "a plain start with .env's defaults runs the hub, the supervisor and six spokes, and test22 checks 7b and 7c fail when one of them is missing or a killed spoke does not come back; on 2026-10-15 a fresh clone of main 3dc96e0, before the issues spoke shipped (an empty HOME, the stock scripts and defaults, only the container name, image tag and home port renamed to share a host) built, and ./run.sh started all seven sessions with every service up and the supervisor's pass at 5 of 6 live, conversations waiting for Slack; its ./test.sh passed 40 of 44 tests with one skip, test3's two fires answering through Bedrock: test9 and test16 fail on the renamed home port and pass with the default, and test18 failed once and passed alone; three fresh clones of main on 2026-10-14 (6c92c1b, 78afff8, b7cd1f0; an empty HOME, the stock scripts) built and ran with every tile up (13, 14 and 15 tiles) and the agent answered through Bedrock from the chat page; the four ./test.sh reds recorded on b7cd1f0 and the two found after them have their fixes merged (#104, #121, #122); the proof driver's last recorded runs are the eleven behind #31"
     },
     {
       "id": "NS-2",
@@ -30,15 +30,15 @@
       "check": "Container-Root/test3.sh (two fires complete a trivial goal against Bedrock; skipped without credentials); Container-Root/test18.sh (offline: a fire that checks a goal off moves its card to Done on the kanban board, and back); Container-Root/test-board.sh (offline: the Board tile and page); Container-Root/test-north-star.sh check 8 (the default start path: with .env's AUTONOMY_LOOP and no Slack the loop's autostart gate reads off, so that path cannot exercise the property, and the check fails once it starts the loop)",
       "status": "YES*",
       "today": "FAIL",
-      "caveat": "FAIL is the default start path's result: .env ships AUTONOMY_LOOP=auto, which starts the loop only when SLACK_BOT_TOKEN and SLACK_CHANNELS are set (whether auto should also start it without Slack is an open decision for the maintainer), so a fresh clone without Slack runs no loop and a goal on the board is never worked (measured on a fresh clone on 2026-10-15, whose start log says the loop was not started because SLACK_BOT_TOKEN and SLACK_CHANNELS are not set); the first three checks pass only where the loop runs, with AUTONOMY_LOOP=true or Slack configured, because they start their fires themselves, so a check that works a goal on the default path is what is missing (check 8 pins only that the path starts no loop); on that path the home page says the goal waits until the loop is enabled and names AUTONOMY_LOOP=true (Container-Root/test16.sh check 2), the container's start log gives the reason and no page does; the fact the agent's memory gains from a goal has no tracked check yet, though a fresh clone shows the agent's bank after one chat session"
+      "caveat": "FAIL is the default start path's result: .env ships AUTONOMY_LOOP=auto, which starts the loop only when SLACK_BOT_TOKEN and SLACK_CHANNELS are set (whether auto should also start it without Slack is an open decision for the maintainer), so a fresh clone without Slack runs no loop and a goal on the board is never worked (measured on a fresh clone of 3dc96e0 on 2026-10-15, whose start log says the loop was not started because SLACK_BOT_TOKEN and SLACK_CHANNELS are not set); the first three checks pass only where the loop runs, with AUTONOMY_LOOP=true or Slack configured, because they start their fires themselves, so a check that works a goal on the default path is what is missing (check 8 pins only that the path starts no loop); on that path the home page says the goal waits until the loop is enabled and names AUTONOMY_LOOP=true (Container-Root/test16.sh check 2), the container's start log gives the reason and no page does; the fact the agent's memory gains from a goal has no tracked check yet, though a fresh clone shows the agent's bank after one chat session"
     },
     {
       "id": "NS-3",
       "goal": "A new user needs only the README: no undocumented step between a fresh clone and the first green home page.",
-      "check": "a clone-and-go run on a brand-new host (tools/fresh-deploy-proof/run-all.sh: a host that never saw the image, from git clone to the suite) and ./test-preflight.sh check 1 (the build names a missing prerequisite: a docker without buildx)",
+      "check": "a clone-and-go run on a brand-new host (tools/fresh-deploy-proof/run-all.sh: a host that never saw the image, from git clone to the suite) and the acceptance checklist, docs/GA-RELEASE.md section 3 row 1 (the build names a missing prerequisite)",
       "status": "YES*",
       "today": "FAIL",
-      "caveat": "the last run on a brand-new host (2026-10-13: a fresh instance and a Docker-in-Docker client) found two blocking and four high-priority findings; the preflight that names the missing prerequisites has shipped since (./test-preflight.sh), and the re-run on a brand-new host is pending, so the row stays FAIL until one passes; the three fresh clones of 2026-10-14, on a host that already had the image's base layers, needed no step the README does not name"
+      "caveat": "as of 2026-10-14 the last run on a brand-new host is run 1 on 2026-10-13 (a fresh instance and a Docker-in-Docker client), which found two blocking and four high-priority findings; the preflight that names the missing prerequisites is on main since 2026-10-14 (#96), and the re-run on a brand-new host is pending, so the row stays FAIL until one passes; the three fresh clones of 2026-10-14, on a host that already had the image's base layers, needed no step the README does not name beyond credentials for the private repository"
     },
     {
       "id": "NS-4",
@@ -46,7 +46,7 @@
       "check": "Container-Root/test17.sh check 2 (Container-Root/seed/scan.py over the shipped seed and, in tree mode, over the vendored LogLearner tree, each with a planted control) and the build gate in install-loglearner.sh (a denylisted name fails the build)",
       "status": "YES*",
       "today": "PARTIAL",
-      "caveat": "the tree, the shipped seed and the vendored tree are scanned with planted controls, and the internal identifier once found in the vendored tree is gone; the scan over the whole image and over a range's commit messages is not a tracked check"
+      "caveat": "the tree, the shipped seed and the vendored tree are scanned with planted controls, and the internal identifier found in the vendored tree on 2026-10-13 is gone since #36; the scan over the whole image and over a merged range's commit messages is not a tracked check on main (docs/GA-RELEASE.md section 3 row 20)"
     }
   ],
   "agents_note": "The agents of the stack, each with its own North Star: the names and the one-line North Stars are those of the agent stack's charter (docs/AGENT-STACK.md), taken as written; the UI column names the tiles as the home page titles them today. Each agent is scored by the rule above. A plain start runs the hub, the supervisor and seven spokes (test22 check 7b [plain-run-set]), and test22 check 10 keeps docs/AGENT-STACK.md, the Guide's defaults and this register in step; an agent scored NO says in its caveat how it becomes YES.",
@@ -79,10 +79,10 @@
       "north_star": "Lets the agents take part in human communication channels without ever silently losing an incoming message or silently sending an outgoing one",
       "ui": "Conversations",
       "talks_to": "agent only",
-      "check": "Container-Root/test22.sh checks 5c [waiting-for-settings] (without SLACK_BOT_TOKEN and SLACK_CHANNELS it waits and says so) and 10b [spokes-own-checks] (its cycle against a stub Slack, when the engine has the stub override); Container-Root/test-comms-defaults.sh (the engine behind it: the pinned Slack adapter has no send path)",
+      "check": "Container-Root/test22.sh checks 5c [waiting-for-settings] (without SLACK_BOT_TOKEN and SLACK_CHANNELS it waits and says so) and 10b [spokes-own-checks] (its cycle against a stub Slack, when the engine has the stub override); Container-Root/test-comms-defaults.sh (the engine behind it: the pinned Slack adapter sends for a bot token only, behind a human click)",
       "status": "YES*",
       "today": "PARTIAL",
-      "caveat": "the engine at /opt/comms has no stub Slack API override (it came with the engine's v0.2.0; the pin is v0.1.0), so test22 check 10b does not run its cycle against a stub Slack and says so; a stub Slack is not Slack, and never silently losing an incoming message rests on the engine's own tests"
+      "caveat": "the engine at /opt/comms and the spoke's ref are the same commit (tag v0.2.1), which has the stub Slack API override; a stub Slack is not Slack, and never silently losing an incoming message rests on the engine's own tests"
     },
     {
       "agent": "insights",
@@ -156,14 +156,14 @@
     {
       "name": "communication-engine",
       "agent": "conversations",
-      "where": "https://github.com/dmvevents/communication-engine/blob/1156a40ca7021cbae9a4e89f42a5b0478bd2c86f/docs/NORTH-STAR.md, at the commit Container-Root/setup/install-comms.sh pins (the image's clone at /opt/comms carries the same file)",
+      "where": "https://github.com/dmvevents/communication-engine/blob/6faed33e5e7477c861b7e6d96f08a4cf08e09da3/docs/NORTH-STAR.md, at the commit Container-Root/setup/install-comms.sh pins (the image's clone at /opt/comms carries the same file)",
       "as_of": "2026-10-14",
       "state": "five ordered priorities and the ways to falsify it; last changed 2026-09-02, before the write surface (a person's click sends a staged reply, 2026-09-04) that the pinned commit carries, which its open items do not reflect yet"
     },
     {
       "name": "tmux-agent",
       "agent": "sessions",
-      "where": "https://github.com/dmvevents/tmux-agent-public/blob/92113b54b755cffc7666c0f475cb706b38d9ade9/docs/NORTH-STAR.md, at the commit the dashboard vendored under Container-Root/opt/tmux-agent is built from (that copy links the document and does not carry it)",
+      "where": "https://github.com/dmvevents/tmux-agent-public/blob/4e60513ddff40c2e69d5482d8f254ab16f2f0895/docs/NORTH-STAR.md, at the commit the dashboard vendored under Container-Root/opt/tmux-agent is built from (that copy links the document and does not carry it)",
       "as_of": "2026-10-14",
       "state": "one sentence, four non-negotiables and its own definition of done; it records that its GA claim rests on adoption by a stranger, a property its 2026-08-27 refutation run found never measured"
     },

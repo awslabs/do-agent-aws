@@ -815,6 +815,20 @@ echo "ok 5 - the doctor wrote nothing outside SETUP_DIR (kubectl's cache and the
 # --- 6. Slack through the shipped Slack doctor and its stub API: the gap names the row, the scope set is reported ---
 python3 -c 'import json,sys; c={x["id"]: x for x in json.load(open(sys.argv[1]))["checks"]}["slack"]; sys.exit(0 if "read and write (chat:write granted)" in c["found"] else 1)' "${T}/out/configured.json" \
 	|| fail "configured: the Slack row does not say the token carries chat:write"
+# who may instruct the agent (H-4): the configured run names one person, so its row ends in the count and the facts carry
+# it; the same run with SLACK_ALLOWED_USERS empty is the allowlist gap, after the connection is proven, its remedy the ids
+# line and the * alternative as a comment - never a second export, which would win over the ids when the block is pasted
+# whole (the rest of the list's states: /test-doctor-slack-allowlist.sh)
+python3 -c 'import json,sys; c={x["id"]: x for x in json.load(open(sys.argv[1]))["checks"]}["slack"]; sys.exit(0 if c["found"].endswith("1 person(s) may instruct the agent (SLACK_ALLOWED_USERS)") and c["facts"].get("allowed_users") == "1 id(s)" else 1)' "${T}/out/configured.json" \
+	|| fail "configured: the Slack row does not count the one allowed person: $(grep -m1 '^  slack ' "${T}/out/configured.out")"
+CASE_ENV=("${CONFIGURED[@]}" SLACK_ALLOWED_USERS=)
+run_doctor slack-nobody --check slack
+save_json slack-nobody
+gap_has slack-nobody slack found "connected, but nobody is allowed to instruct the agent: set SLACK_ALLOWED_USERS" \
+	&& gap_has slack-nobody slack host "export SLACK_ALLOWED_USERS=<user id>,<user id>" \
+	&& gap_has slack-nobody slack host "# or, to admit every person in SLACK_CHANNELS knowingly: export SLACK_ALLOWED_USERS=*" \
+	|| fail "SLACK_ALLOWED_USERS empty on a proven connection: the gap does not name who may not instruct the agent, with the ids line and the * alternative: $(grep -m1 '^  slack ' "${T}/out/slack-nobody.out")"
+grep -qE '^\s*export SLACK_ALLOWED_USERS=\*' "${T}/out/slack-nobody.out" && fail "the allowlist gap offers export SLACK_ALLOWED_USERS=* as a line to paste: pasted after the ids line it would win"
 CASE_ENV=("${CONFIGURED[@]}" SLACK_BOT_TOKEN=xoxb-narrow)
 run_doctor slack-narrow --check slack
 save_json slack-narrow
@@ -844,7 +858,7 @@ gap_has slack-slow slack found "slack-doctor.sh did not finish within 2 s" \
 [ -z "$(ls -A "${T}/wd/setup/tmp")" ] || fail "a Slack doctor stopped at the doctor's Slack budget left its temporary files in ${T}/wd/setup/tmp: $(ls -A "${T}/wd/setup/tmp")"
 python3 -c 'import json,sys; c={x["id"]: x for x in json.load(open(sys.argv[1]))["checks"]}["slack"]; sys.exit(0 if any("at most 40 s" in d for d in c["done"]) else 1)' "${T}/out/configured.json" \
 	|| fail "configured: what the doctor ran does not name its default Slack budget of 40 s"
-echo "ok 6 - Slack through the shipped doctor: chat:write reported when granted, a narrow token names channels:history and the reinstall (read-only set), a channel the bot is not in names the invite, a missing Slack doctor is a gap, so is one past the doctor's Slack budget (40 s by default)"
+echo "ok 6 - Slack through the shipped doctor: chat:write reported when granted, a narrow token names channels:history and the reinstall (read-only set), a channel the bot is not in names the invite, a missing Slack doctor is a gap, so is one past the doctor's Slack budget (40 s by default); the configured row counts the one allowed person, and the list empty on a proven connection is the allowlist gap with the ids line and the * alternative as a comment"
 
 # --- 7. no credential value reaches the output ---
 # a stub echoes only a value the test planted for it, never a token the environment happens to hold (the live parts
@@ -1499,7 +1513,7 @@ PY
 one_item bedrock STUB_AWS=ok
 one_item git-identity HOME="${T}/home-git" GIT_USER_NAME="Test Person" GIT_USER_EMAIL=test.person@example.com
 one_item eks KUBECONFIG="${KUBE_MNT}/config" STUB_CANI=yes UI_PORT_HEADLAMP="${PORT}"
-one_item slack SLACK_BOT_TOKEN=xoxb-full SLACK_CHANNELS=C_OK
+one_item slack SLACK_BOT_TOKEN=xoxb-full SLACK_CHANNELS=C_OK SLACK_ALLOWED_USERS=U_TESTER   # a connection with nobody allowed is a gap (H-4)
 one_item github GH_TOKEN="${PLANT_GH}" STUB_GH_GOOD="${PLANT_GH}"
 one_item memory HINDSIGHT_API="http://127.0.0.1:${PORT}"
 one_item packages HINDSIGHT_API="http://127.0.0.1:${PORT}" KNOWLEDGE_DIR="${T}/wd/knowledge-pkg" HINDSIGHT_SEED_DIR="${T}/seed-missing"

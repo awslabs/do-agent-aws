@@ -21,6 +21,7 @@ Search GitHub across forks, branches, deleted code, and historical refs. Beats `
 |---|---|
 | `gh` CLI (system) | Quick lookups, repo CRUD, PR/issue create |
 | `github-mcp-server` | MCP-mode CRUD (Claude Code tool calls) |
+| `github-crawler` (Go binary) | Currently only `pr_graph` mode in dev build — limited |
 | Direct GitHub REST API | Full power, scriptable, no rate-limit if PAT-authed |
 
 Auth: `gh auth token`; never hardcode a token in a script or a note.
@@ -93,6 +94,7 @@ git log --all -S "NCC_IBIR297" --pretty=format:'%h %s'  # pickaxe across all bra
 ### Get a specific PR's full conversation graph
 
 ```bash
+# pr_graph via github-crawler MCP if Claude Code is wrapping it
 # Direct API:
 PR=70 REPO=aws-neuron/neuronx-distributed-inference
 gh pr view "$PR" --repo "$REPO" --comments --json title,body,comments,reviews,commits,files

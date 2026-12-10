@@ -21,7 +21,9 @@ if [ ! -d "${AUTONOMY_LOOP_DIR}" ]; then
 	exit 1
 fi
 
-touch "${STOP_FLAG}"
+# The flag names its writer: "operator loop-stop.sh <utc>" is a deliberate Pause, which the goal watcher
+# (/agent/goal-watch.sh) leaves alone; a STOP the loop wrote itself on 0 open goals (or an empty one) is not.
+printf '%s\n' "operator loop-stop.sh $(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${STOP_FLAG}" 2>/dev/null || touch "${STOP_FLAG}"
 echo "Stop flag created: ${STOP_FLAG}"
 
 running()

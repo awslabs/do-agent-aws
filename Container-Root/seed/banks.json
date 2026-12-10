@@ -1,10 +1,22 @@
 {
   "harness-knowledge": {
     "name": "Harness knowledge",
-    "mission": "Durable, general operating knowledge for an agent running in the do-agent-aws harness: AWS services as an agent uses them (EC2 and IMDS, IAM least privilege, S3, EKS and kubectl, Amazon Bedrock access and inference profiles, CloudWatch, service quotas, Spot and capacity reservations), Docker and containers, Claude Code agent operations (context, permissions, hooks, plugins, tmux-driven sessions, MCP), git and pull-request hygiene, and this harness's own conventions (the single home port behind an SSH tunnel, state under /wd, the shared agent tmux session, the loop and Slack gates, the memory banks). Retain facts as checkable statements; when asked, answer with the fact, how to verify it, and the harness convention that applies."
+    "mission": "Durable, general operating knowledge for an agent running in the aws-do-agent harness: AWS services as an agent uses them (EC2 and IMDS, IAM least privilege, S3, EKS and kubectl, Amazon Bedrock access and inference profiles, CloudWatch, service quotas, Spot and capacity reservations), Docker and containers, Claude Code agent operations (context, permissions, hooks, plugins, tmux-driven sessions, MCP), git and pull-request hygiene, and this harness's own conventions (the single home port behind an SSH tunnel, state under /wd, the shared agent tmux session, the loop and Slack gates, the memory banks). Retain facts as checkable statements; when asked, answer with the fact, how to verify it, and the harness convention that applies."
+  },
+  "harness-learnings": {
+    "name": "Harness learnings",
+    "mission": "Curated engineering learnings from operating autonomous coding agents: shell and tooling traps, API behaviours, Kubernetes observability, git and GitHub workflow, Slack API behaviour, test and gate design, and agent-ops failure modes. Each learning is a self-contained rule with the mechanism behind it. Retain the rule and its cause; when asked, answer with the rule, why it holds, and the check that proves it still applies."
   },
   "loglearner-rules": {
     "name": "LogLearner rules",
     "mission": "Starter anti-regression rules for coding agents, in the LogLearner style: a rule, the kind of evidence that supports it, and a confidence. They guard against false success claims, repeated identical attempts, acting past a stop, inherited status, empty scans read as clean, and deleted evidence. Retain each as a rule to apply before claiming a result; when asked, answer with the rule and the concrete check it demands."
+  },
+  "layer-aws-policy": {
+    "name": "Layer: aws-policy",
+    "mission": "AWS account and policy layer: IAM least privilege, ODCR, Capacity Blocks, quotas and insufficient capacity, security rules (loopback and tunnels, never 0.0.0.0/0), SSM, and Bedrock access. Each item is a self-contained rule with the reason and the check; negative items are dead ends to avoid. Answer with the rule, why it holds and the command or signal that verifies it, and respect the version scope."
+  },
+  "layer-harness": {
+    "name": "Layer: harness",
+    "mission": "Operating coding agents and the evidence around them: verification and failing controls, background jobs and shell traps, reproducibility and result validation, git and upstream contribution practice. Each item is a self-contained rule with the reason and the check; negative items are dead ends to avoid. Answer with the rule, why it holds and the command or signal that verifies it, and respect the version scope."
   }
 }

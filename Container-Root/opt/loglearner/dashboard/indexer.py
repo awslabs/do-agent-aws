@@ -201,8 +201,7 @@ def index_store(db):
             sq = sqlite3.connect(f"file:{f}?mode=ro", uri=True)
             for (t,) in sq.execute(
                     "SELECT name FROM sqlite_master WHERE type='table'"):
-                qt = '"%s"' % t.replace('"', '""')  # the table name as an SQL identifier, embedded quotes doubled
-                n = sq.execute(f"SELECT COUNT(*) FROM {qt}").fetchone()[0]
+                n = sq.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0]
                 total += n
                 tables.append(f"{t}:{n}")
             sq.close()
@@ -866,8 +865,7 @@ def index_store_extras(db):
             sq = sqlite3.connect(f"file:{f}?mode=ro", uri=True)
             for (t,) in sq.execute(
                     "SELECT name FROM sqlite_master WHERE type='table'"):
-                qt = '"%s"' % t.replace('"', '""')  # the table name as an SQL identifier, embedded quotes doubled
-                n = sq.execute(f"SELECT COUNT(*) FROM {qt}").fetchone()[0]
+                n = sq.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0]
                 total += n
                 tables.append(f"{t}:{n}")
             sq.close()

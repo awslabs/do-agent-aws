@@ -869,7 +869,11 @@ def control(action):
     where = "pid %s, %s" % (after["pid"], (after["phase"] or after["state"]).lower())
     if action == "run":
         ok = after["state"] == "running" and not after["stop_flag"]  # done only when the loop runs, read back
-        if before["state"] == "running" and ok and "woke it" in out:
+        if rc == 3 and after["state"] != "running" and "no open goal" in out:
+            # loop-start.sh's own answer (exit 3): nothing to fire on - neither done nor failed, the loop stays stopped
+            result, msg = "no-goal", ("no open goal in %s - nothing to fire on; the loop stays stopped (%s); a goal stated "
+                                      "in Slack starts it" % (GOALS_FILE, where))
+        elif before["state"] == "running" and ok and "woke it" in out:
             result, msg = "done", "woke the sleeping loop (%s); the next fire starts within ~5 s" % where
         elif before["state"] == "running" and ok and (before["phase"] or "").upper() == "FIRING":
             result, msg = "unchanged", "a fire is running (%s); the next fire starts when it ends" % where

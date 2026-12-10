@@ -134,7 +134,7 @@ PY
 
 stub_test() {
   grep -q 'COMMS_SLACK_API_BASE' "${COMMS_ENGINE_DIR}/channels/slack/adapter.py" \
-    || die "the engine at ${COMMS_ENGINE_DIR} has no loopback stub override (COMMS_SLACK_API_BASE); pin the engine at v0.2.0 or later" 3
+    || die "the engine at ${COMMS_ENGINE_DIR} has no loopback stub override (COMMS_SLACK_API_BASE); pin the engine at tag v0.2.0 or later" 3
   STUB_TMP="$(mktemp -d)"                       # global on purpose: the EXIT trap outlives this function
   trap 'rm -rf "${STUB_TMP:?}"' EXIT
   STUB_WD="$STUB_TMP" python3 -I - <<'PY'

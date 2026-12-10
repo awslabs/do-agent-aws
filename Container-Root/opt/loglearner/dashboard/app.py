@@ -280,10 +280,12 @@ def short_project(name):
 def h_project(qs, project):
     c = db()
     cls = qs.get("class", ["primary"])[0]
-    # one static statement: every filter is a bound parameter, an unused one switched off by its own value
+    where, args = "project=?", [project]
+    if cls != "all":
+        where += " AND classification=?"
+        args.append(cls)
     rows = c.execute(
-        "SELECT * FROM sessions WHERE project=? AND (?='all' OR classification=?) ORDER BY last_ts DESC",
-        [project, cls, cls],
+        f"SELECT * FROM sessions WHERE {where} ORDER BY last_ts DESC", args
     ).fetchall()
     chips = " ".join(
         f'<a class="chip" href="?class={k}">{k}</a>'
@@ -650,9 +652,16 @@ def h_instincts(qs):
     cat = qs.get("cat", [""])[0]
     q = qs.get("q", [""])[0]
     minc = int(qs.get("minc", ["0"])[0])
+    where, args = "confidence>=?", [minc]
+    if cat:
+        where += " AND category=?"
+        args.append(cat)
+    if q:
+        where += " AND rule LIKE ?"
+        args.append(f"%{q}%")
     rows = c.execute(
-        "SELECT * FROM instincts WHERE confidence>=? AND (?='' OR category=?) AND (?='' OR rule LIKE ?)"
-        " ORDER BY confidence DESC, merge_count DESC LIMIT 400", [minc, cat, cat, q, f"%{q}%"]
+        f"SELECT * FROM instincts WHERE {where}"
+        " ORDER BY confidence DESC, merge_count DESC LIMIT 400", args
     ).fetchall()
     cats = [r[0] for r in c.execute(
         "SELECT DISTINCT category FROM instincts ORDER BY 1")]
@@ -896,9 +905,8 @@ def knowledge_store_detail(c, qs, stores):
             sq.row_factory = sqlite3.Row
             for (t,) in sq.execute("SELECT name FROM sqlite_master"
                                    " WHERE type='table'").fetchall():
-                qt = '"%s"' % t.replace('"', '""')  # the table name as an SQL identifier, embedded quotes doubled
-                rows = sq.execute(f"SELECT * FROM {qt} LIMIT 8").fetchall()
-                n = sq.execute(f"SELECT COUNT(*) FROM {qt}").fetchone()[0]
+                rows = sq.execute(f'SELECT * FROM "{t}" LIMIT 8').fetchall()
+                n = sq.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0]
                 if not rows:
                     sects.append(f"<h2>{esc(t)} — 0 rows</h2>")
                     continue
@@ -918,14 +926,17 @@ def knowledge_store_detail(c, qs, stores):
 
     if row["kind"] == "spine":
         src = qs.get("source", [""])[0]
+        where, args = "1=1", []
+        if src:
+            where, args = "source=?", [src]
         srcs = c.execute("SELECT source, COUNT(*) n FROM store_session_events"
                          " GROUP BY source ORDER BY n DESC").fetchall()
         chips = " ".join(
             f'<a class="chip" href="?store={esc(name)}&source={esc(r["source"])}">'
             f'{esc(r["source"])} {r["n"]:,}</a>' for r in srcs)
         rows = c.execute(
-            "SELECT * FROM store_session_events WHERE (?='' OR source=?)"
-            " ORDER BY ts DESC LIMIT 60", [src, src]).fetchall()
+            f"SELECT * FROM store_session_events WHERE {where}"
+            " ORDER BY ts DESC LIMIT 60", args).fetchall()
         trs = "".join(
             f'<tr><td class="muted">{esc(r["ts"][:16])}</td>'
             f'<td><span class="chip">{esc(r["source"])}</span></td>'
@@ -1174,10 +1185,18 @@ def h_knowledge(qs):
     q = qs.get("q", [""])[0]
     st = qs.get("status", [""])[0]
     lane = qs.get("lane", ["active"])[0]
-    lane_f = lane if lane in ("active", "pending") else ""
+    where, args = "rule != ''", []
+    if lane in ("active", "pending"):
+        where += " AND lane=?"
+        args.append(lane)
+    if q:
+        where += " AND rule LIKE ?"
+        args.append(f"%{q}%")
+    if st:
+        where += " AND status=?"
+        args.append(st)
     rows = c.execute(
-        "SELECT * FROM store_instincts WHERE rule != '' AND (?='' OR lane=?) AND (?='' OR rule LIKE ?)"
-        " AND (?='' OR status=?) LIMIT 200", [lane_f, lane_f, q, f"%{q}%", st, st]).fetchall()
+        f"SELECT * FROM store_instincts WHERE {where} LIMIT 200", args).fetchall()
     st_opts = '<option value="">any status</option>' + "".join(
         f'<option {"selected" if r["s"] == st else ""}>{esc(r["s"])}</option>'
         for r in by_status if r["s"] != "(none)")

@@ -29,6 +29,10 @@ oauth_config:
       # - files:write       # the second opt-in: files.getUploadURLExternal + files.completeUploadExternal, the two calls
       #                     # /agent/slack-upload.sh makes to attach a file (a chart, a report) in a watched channel or
       #                     # thread; the message it posts with the file needs no chat:write. Uncomment it, reinstall
+      # - reactions:write   # the third opt-in: reactions.add, the call the chat responder makes to acknowledge a person's
+      #                     # message - an eyes reaction the moment it is fetched, a white_check_mark when the answer lands
+      #                     # (SLACK_CHAT_ACK=auto picks the reaction when the token carries this scope); without it the
+      #                     # responder acknowledges with ONE short thread reply (Got it HH:MMZ ...), chat:write only. Uncomment it, reinstall
 settings:
   org_deploy_enabled: false
   socket_mode_enabled: false

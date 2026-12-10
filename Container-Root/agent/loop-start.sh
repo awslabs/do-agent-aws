@@ -25,6 +25,7 @@ if [ -r "${AGENT_DIR:-/agent}/secrets-env.sh" ]; then . "${AGENT_DIR:-/agent}/se
 export HOME=${HOME:-/home/agent}
 
 AUTONOMY_LOOP_DIR=${AUTONOMY_LOOP_DIR:-/wd/loop}
+AUTONOMY_LOOP_GOALS=${AUTONOMY_LOOP_GOALS:-/wd/goals/GOALS.md}
 
 LOOP_STATE=${AUTONOMY_LOOP_DIR}/loop.state
 STOP_FLAG=${AUTONOMY_LOOP_DIR:?}/STOP
@@ -57,6 +58,17 @@ if ! flock -n 9; then
 fi
 exec 9>&-
 
+# Nothing to fire on? An open goal is a "- [ ]" line of the goals file (leading spaces allowed). With none, the loop
+# would only create STOP again and exit in the same second (loop.sh: "no open goal ... creating STOP"), which read back
+# as a failed start. Start nothing and say so with exit 3 - its own code, neither started (0) nor failed (1) - so the
+# button, the goal watcher and startup.sh can tell the three apart.
+NO_GOAL_MSG="no open goal in ${AUTONOMY_LOOP_GOALS} - nothing to fire on; the loop stays stopped; a goal stated in Slack starts it"
+OPEN_N=$(command grep -c -E -- '^[[:space:]]*- \[ \]' "${AUTONOMY_LOOP_GOALS}" 2>/dev/null || true)
+if [ "${OPEN_N:-0}" -eq 0 ]; then
+	echo "${NO_GOAL_MSG}"
+	exit 3
+fi
+
 if [ -f "${STOP_FLAG}" ]; then
 	echo "Removing stop flag ${STOP_FLAG} (explicit start)"
 	rm -f "${STOP_FLAG:?}"
@@ -70,6 +82,11 @@ if kill -0 "${PID}" 2>/dev/null; then
 	echo "Autonomy loop started pid=${PID} log=${AUTONOMY_LOOP_DIR}/loop.log state=${LOOP_STATE}"
 	lineage "${PID}"
 else
+	# The goals file emptied between the count above and the loop's own read: the loop stopped itself (exit 3 too).
+	if tail -5 "${AUTONOMY_LOOP_DIR}/loop.log" 2>/dev/null | command grep -q -- 'no open goal in '; then
+		echo "Autonomy loop started pid=${PID} and stopped itself at once: ${NO_GOAL_MSG}"
+		exit 3
+	fi
 	echo "Autonomy loop exited immediately; last output:"
 	tail -5 "${AUTONOMY_LOOP_DIR}/loop.stdout" 2>/dev/null
 	exit 1

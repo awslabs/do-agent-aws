@@ -41,6 +41,7 @@ import sys
 NAMES = ["AUTONOMY_LOOP_MODE", "AUTONOMY_LOOP_DRY_RUN", "SUPERVISOR_MAX_WORKERS", "SUPERVISOR_MODEL_PASS",
          "SUPERVISOR_MODEL_TIMEOUT", "SUPERVISOR_STRIKES_MAX", "SUPERVISOR_PARK_CYCLES", "SUPERVISOR_WORKER_OPTS"]
 BARE = {"SUPERVISOR_WORKER_OPTS"}          # passed as a bare -e NAME (the value travels in the environment)
+HEADLESS = "HEADLESS_SKIP_HOOKS"           # G133: the oh-my-claudecode hooks a headless call runs without (section e)
 PLANNER_PATH = "SUPERVISOR_PLAN_BIN"       # read with a default too, container-internal, not a .env setting
 SPOKE = ["SUPERVISOR", "SUPERVISOR_INTERVAL", "SUPERVISOR_RESTART_CAP", "SUPERVISOR_HEALTHY_SECS",
          "SUPERVISOR_START_GRACE", "SUPERVISOR_MEMORY_QUEUE_WARN", "SUPERVISOR_CLOSE_EXITED"]
@@ -88,7 +89,8 @@ def cut_shq(env_text):
 def render(env_text, overrides):
     """Run shq() + the autonomy exports (+ overrides before the option line) + the AUTONOMY_ENV_OPTS line through bash."""
     script = ["set -u"] + cut_shq(env_text)
-    pat = re.compile(r'^export (AUTONOMY_LOOP[A-Z_]*|SUPERVISOR_(MAX_WORKERS|MODEL_PASS|MODEL_TIMEOUT|STRIKES_MAX|PARK_CYCLES|WORKER_OPTS))=')
+    # HEADLESS_SKIP_HOOKS (G133): the option line reads it too, so its export is cut out with the others
+    pat = re.compile(r'^export (AUTONOMY_LOOP[A-Z_]*|HEADLESS_SKIP_HOOKS|SUPERVISOR_(MAX_WORKERS|MODEL_PASS|MODEL_TIMEOUT|STRIKES_MAX|PARK_CYCLES|WORKER_OPTS))=')
     opts_line = None
     for l in env_text.splitlines():
         if l.startswith("export AUTONOMY_ENV_OPTS="):
@@ -113,7 +115,7 @@ def names_of(opts):
 
 
 def git(repo, *args):
-    r = subprocess.run(["git", "-c", "safe.directory=" + repo, "-C", repo, *args], capture_output=True, text=True)
+    r = subprocess.run(["git", "-c", "safe.directory=" + repo, "-C", repo] + list(args), capture_output=True, text=True)
     return r.returncode, r.stdout, r.stderr
 
 
@@ -180,11 +182,14 @@ def main():
     want = ["-e %s=%s" % (n, defaults[n]) for n in NAMES if n not in BARE]
     miss = [w for w in want if w not in opts]
     check("b2 the rendered string holds -e NAME=default for the seven valued settings", not miss, "missing: %s" % miss if miss else "7/7")
-    check("b3 the rendered string ends with a bare -e SUPERVISOR_WORKER_OPTS", opts.endswith(" -e SUPERVISOR_WORKER_OPTS"))
+    # G133 appended -e HEADLESS_SKIP_HOOKS=<value> after the bare -e SUPERVISOR_WORKER_OPTS
+    check("b3 the rendered string carries a bare -e SUPERVISOR_WORKER_OPTS followed by -e HEADLESS_SKIP_HOOKS=<value> (the last entry)",
+          " -e SUPERVISOR_WORKER_OPTS -e HEADLESS_SKIP_HOOKS=" in opts and "-e SUPERVISOR_WORKER_OPTS=" not in opts
+          and re.search(r" -e HEADLESS_SKIP_HOOKS=\S+$", opts) is not None, opts[-120:])
     old_miss = [o for o in OLD_ENTRIES if o not in opts]
     check("b4 the earlier entries are rendered as before", not old_miss, "missing: %s" % old_miss if old_miss else "5 fragments")
     got = names_of(opts)
-    check("b5 18 -e words, every name expected, each once", len(got) == 18 and sorted(got) == sorted(OLD_NAMES + NAMES), "%d words" % len(got))
+    check("b5 19 -e words (18 + HEADLESS_SKIP_HOOKS), every name expected, each once", len(got) == 19 and sorted(got) == sorted(OLD_NAMES + NAMES + [HEADLESS]), "%d words" % len(got))
     check("b6 the default render carries an empty SUPERVISOR_WORKER_OPTS in the environment", len(out) >= 3 and out[1] == "" and out[2].strip() == "1",
           "value=%r env-count=%s" % (out[1] if len(out) > 1 else None, out[2].strip() if len(out) > 2 else None))
     rc2, out2, err2 = render(env, ["AUTONOMY_LOOP_MODE=supervisor", "SUPERVISOR_MAX_WORKERS=2",
@@ -197,7 +202,7 @@ def main():
     check("b9 a value with a space is shq-quoted and splits back to one word", "/wd/my\\ goals/GOALS.md" in opts2
           and "AUTONOMY_LOOP_GOALS=/wd/my goals/GOALS.md" in words2)
     check("b10 the worker options travel exported in the environment (bare -e copies them), the string stays bare",
-          len(out2) >= 3 and out2[1] == "--max-turns 60" and out2[2].strip() == "1" and opts2.endswith(" -e SUPERVISOR_WORKER_OPTS")
+          len(out2) >= 3 and out2[1] == "--max-turns 60" and out2[2].strip() == "1" and " -e SUPERVISOR_WORKER_OPTS -e HEADLESS_SKIP_HOOKS=" in opts2
           and "-e SUPERVISOR_WORKER_OPTS=" not in opts2)
 
     # ---- (c) the other targets
@@ -229,6 +234,28 @@ def main():
     except ImportError:
         check("c3 compose parses (PyYAML)", False, "PyYAML not importable")
         check("c4 kubernetes parses (PyYAML)", False, "PyYAML not importable")
+
+    # ---- (e) HEADLESS_SKIP_HOOKS (G133, kb-0199: the export, the option string, both templates, the render)
+    hx = env_exports(env, HEADLESS)
+    check("e1 .env exports HEADLESS_SKIP_HOOKS once, default keyword-detector,persistent-mode, with a ### comment above",
+          hx == ["export HEADLESS_SKIP_HOOKS=keyword-detector,persistent-mode"] and any(l.startswith("### HEADLESS_SKIP_HOOKS ") for l in env_lines), str(hx))
+    decl = "HEADLESS_SKIP_HOOKS=${HEADLESS_SKIP_HOOKS-keyword-detector,persistent-mode}"
+    scripts = {s: read(os.path.join(a.repo, "Container-Root/agent", s)) for s in ("loop.sh", "loop-once.sh", "slack-chat.sh")}
+    check("e2 loop.sh, loop-once.sh and slack-chat.sh declare the same default (an explicitly empty value runs every hook)",
+          all(decl in t for t in scripts.values()), str({s: decl in t for s, t in scripts.items()}))
+    check("e3 loop.sh FIRE_ENV and the loop-once.sh / slack-chat.sh env prefixes pass OMC_SKIP_HOOKS=${HEADLESS_SKIP_HOOKS}",
+          all("OMC_SKIP_HOOKS=${HEADLESS_SKIP_HOOKS}" in t for t in scripts.values()), str({s: t.count("OMC_SKIP_HOOKS=${HEADLESS_SKIP_HOOKS}") for s, t in scripts.items()}))
+    _osrc = opts_src if isinstance(opts_src, str) else (opts_src[0] if opts_src else "")
+    check("e4 AUTONOMY_ENV_OPTS passes -e HEADLESS_SKIP_HOOKS=$(shq ...) once", _osrc.count('-e HEADLESS_SKIP_HOOKS=$(shq "${HEADLESS_SKIP_HOOKS}")') == 1, _osrc[-80:])
+    check("e5 compose template lists - HEADLESS_SKIP_HOOKS=${HEADLESS_SKIP_HOOKS} once", c_lines.count("- HEADLESS_SKIP_HOOKS=${HEADLESS_SKIP_HOOKS}") == 1)
+    check("e6 kubernetes template lists - name: HEADLESS_SKIP_HOOKS / value: \"${HEADLESS_SKIP_HOOKS}\" once",
+          len(re.findall(r'^\s*- name: HEADLESS_SKIP_HOOKS\n\s*value: "\$\{HEADLESS_SKIP_HOOKS\}"$', k8s, re.M)) == 1)
+    check("e7 the default render carries -e HEADLESS_SKIP_HOOKS=keyword-detector,persistent-mode", " -e HEADLESS_SKIP_HOOKS=keyword-detector,persistent-mode" in opts, opts[-90:])
+    rc3, out3, err3 = render(env, ["HEADLESS_SKIP_HOOKS=keyword-detector"])
+    rc4, out4, err4 = render(env, ["HEADLESS_SKIP_HOOKS="])
+    check("e8 an override before the option line is followed (keyword-detector alone; an explicitly empty value renders as -e HEADLESS_SKIP_HOOKS= = every hook runs)",
+          rc3 == 0 and out3 and out3[0].endswith(" -e HEADLESS_SKIP_HOOKS=keyword-detector") and rc4 == 0 and out4 and out4[0].endswith(" -e HEADLESS_SKIP_HOOKS="),
+          "%r / %r" % ((out3[0][-60:] if out3 else err3[:100]), (out4[0][-60:] if out4 else err4[:100])))
 
     # ---- (d) the operator's file and git
     local_p = os.path.join(a.repo, ".env.local")
