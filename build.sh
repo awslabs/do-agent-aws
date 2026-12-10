@@ -17,7 +17,13 @@ case "${TO}" in
 		source ./preflight.sh
 		preflight sandbox || exit 1
 		read -r SANDBOX_CPUS SANDBOX_MEMORY < <(preflight_sandbox_sizes) || exit 1
-		CMD="to/sandbox/render.sh && ${SBX} create --name ${SANDBOX_PREBUILD_NAME} --cpus ${SANDBOX_CPUS} --memory ${SANDBOX_MEMORY} ${SANDBOX_CREATE_OPTS} ${SANDBOX_KIT} && ${SBX} rm --force ${SANDBOX_PREBUILD_NAME}"
+		# the kit build's progress log (.env SANDBOX_BUILD_PROGRESS): sbx create shows a spinner only, so the same buildx
+		# build of the kit runs first in the open, into the build cache only; sbx create's build then reuses its layers
+		PROGRESS_BUILD=""
+		if [ -n "${SANDBOX_BUILD_PROGRESS}" ] && [ "${SANDBOX_BUILD_PROGRESS}" != "false" ]; then
+			PROGRESS_BUILD="docker buildx build ${SANDBOX_KIT} -f ${SANDBOX_KIT}/$(basename "${SANDBOX_KIT}").yaml --provenance=false --sbom=false --progress=${SANDBOX_BUILD_PROGRESS} --output type=cacheonly && "
+		fi
+		CMD="to/sandbox/render.sh && ${PROGRESS_BUILD}${SBX} create --name ${SANDBOX_PREBUILD_NAME} --cpus ${SANDBOX_CPUS} --memory ${SANDBOX_MEMORY} ${SANDBOX_CREATE_OPTS} ${SANDBOX_KIT} && ${SBX} rm --force ${SANDBOX_PREBUILD_NAME}"
 		if [ "${VERBOSE}" == "true" ]; then
 			echo "${CMD}"
 		fi
