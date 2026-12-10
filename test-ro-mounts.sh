@@ -69,7 +69,7 @@ check()
 				[ "${SRC}" == "${CO}" ] || fail "${L}: ${TGT} is not the checkout (${SRC})"
 				[ "${MODE}" == "${WANT_CO}" ] || fail "${L}: the checkout is mounted at ${TGT} ${MODE}, expected ${WANT_CO}: ${VM}"
 				N_CO=$((N_CO + 1)) ;;
-			/root/.aws|/root/.kube)
+			/home/agent/.aws|/home/agent/.kube)
 				[ "${MODE}" == "${WANT_CR}" ] || fail "${L}: ${SRC} is mounted at ${TGT} ${MODE}, expected ${WANT_CR}: ${VM}"
 				N_CR=$((N_CR + 1)) ;;
 			/wd)
@@ -108,8 +108,8 @@ echo "ok 3 - the compose file mounts the checkout read-only (${CF# *- }), read-w
 
 # --- 4. the test container's mounts, as before ---
 case " ${TM} " in *":${IN}:ro --tmpfs /wd:rw,size=256m "*) ;; *) fail "4: TEST_VOL_MAP no longer mounts the checkout read-only with a throwaway /wd: ${TM}" ;; esac
-case " ${TM} " in *"/.aws:/root/.aws:ro "*) ;; *) fail "4: TEST_VOL_MAP does not mount ~/.aws read-only: ${TM}" ;; esac
-case " ${TM} " in *"/.kube:/root/.kube:ro "*) ;; *) fail "4: TEST_VOL_MAP does not mount ~/.kube read-only: ${TM}" ;; esac
+case " ${TM} " in *"/.aws:/home/agent/.aws:ro "*) ;; *) fail "4: TEST_VOL_MAP does not mount ~/.aws read-only: ${TM}" ;; esac
+case " ${TM} " in *"/.kube:/home/agent/.kube:ro "*) ;; *) fail "4: TEST_VOL_MAP does not mount ~/.kube read-only: ${TM}" ;; esac
 echo "ok 4 - TEST_VOL_MAP unchanged: the checkout and the credentials read-only, /wd a tmpfs"
 
 echo "Test-ro-mounts succeeded"

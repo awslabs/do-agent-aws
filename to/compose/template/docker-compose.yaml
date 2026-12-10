@@ -26,8 +26,9 @@ services:
       # (claude-mem and loglearner bind 127.0.0.1 inside the container: home proxy only, no direct publish)
       #- 127.0.0.1:${PORT_EXTERNAL_COMMS_UI}:${PORT_INTERNAL_COMMS_UI}
     volumes:
-      # the checkout READ-ONLY: every host script sources its .env and .env.local (docs/manual/install.md "Container user")
-      - ${VOLUME_PATH_EXTERNAL}:${VOLUME_PATH_INTERNAL}:ro
+      # the checkout READ-ONLY by default (CHECKOUT_MOUNT_MODE=:ro): every host script sources its .env and .env.local
+      # (docs/manual/install.md "Container user"); .env MOUNT_CHECKOUT_RW=true mounts it read-write
+      - ${VOLUME_PATH_EXTERNAL}:${VOLUME_PATH_INTERNAL}${CHECKOUT_MOUNT_MODE}
       # Agent state persisted on the host, seeded from the image on first run (see .env AGENT_STATE_VOL_MAP);
       # the Hindsight memory database (embedded PostgreSQL, owned by the hindsight user) and vibe-kanban's
       # state (config, workspace database, signing key) included
