@@ -32,7 +32,7 @@
 #                      - the build would run and its last step fail. preflight_docker_socket, the endpoint's socket path,
 #                      is what scan.sh mounts.
 #   sandbox            TO=sandbox only (to/sandbox/README.md "Local sandboxes"), in place of the checks above: the sbx
-#                      cli on PATH; /dev/kvm (a host without a hypervisor runs no local sandbox, and sbx cannot build
+#                      cli on PATH; /dev/kvm, or on macOS sysctl kern.hv_support=1 (a host without a hypervisor runs no local sandbox, and sbx cannot build
 #                      the kit there - PREFLIGHT_KVM names another path, for tests); the local sandbox daemon
 #                      answering (`sbx ls -q`); the kit descriptor's resources@1 readable (python3 with PyYAML), which
 #                      is where build.sh and run.sh take the sandbox's --cpus and --memory from (preflight_sandbox_sizes,
@@ -190,7 +190,13 @@ preflight_sandbox()
 		echo "${who}: ${sbx} is not on PATH - install sbx 0.47.0, the Docker Sandboxes cli (https://docs.docker.com/ai/sandboxes/), as to/sandbox/README.md 'Local sandboxes' says, then sbx login" >&2
 		return 1
 	fi
-	if [ ! -e "${kvm}" ]; then
+	if [ -z "${PREFLIGHT_KVM:-}" ] && [ "$(uname -s)" == "Darwin" ]; then
+		# macOS has no /dev/kvm: sbx runs its microVMs on Hypervisor.framework, which kern.hv_support reports
+		if [ "$(sysctl -n kern.hv_support 2> /dev/null)" != "1" ]; then
+			echo "${who}: this Mac reports no hypervisor support (sysctl kern.hv_support is not 1), so it runs no local sandbox; use a Mac with Hypervisor.framework support, or a cloud sandbox from a pushed kit (to/sandbox/push-kit.sh; to/sandbox/README.md 'Cloud sandboxes')" >&2
+			rc=1
+		fi
+	elif [ ! -e "${kvm}" ]; then
 		echo "${who}: no ${kvm} - this host has no hypervisor, so it runs no local sandbox and sbx cannot build the kit here (the build stops with 'OCI exporter is not supported for the docker driver'); use a host with KVM, or a cloud sandbox from a pushed kit (to/sandbox/push-kit.sh; to/sandbox/README.md 'Local sandboxes' and 'Cloud sandboxes')" >&2
 		rc=1
 	fi
