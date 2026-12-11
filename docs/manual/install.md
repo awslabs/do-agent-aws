@@ -9,6 +9,7 @@ Contents:
 - [What runs](#what-runs)
 - [Settings](#settings)
 - [Setup doctor](#setup-doctor)
+- [Reaching the UIs with an SSM tunnel](#reaching-the-uis-with-an-ssm-tunnel)
 - [Docker Sandboxes](#docker-sandboxes)
 - [Persistent agent state](#persistent-agent-state)
 - [Container user](#container-user)
@@ -295,6 +296,40 @@ outside the session's working directory `/wd`, and Claude Code asks before a rea
 one rule to the configuration's `settings.json` that allows reading the skill's directory in every later turn.
 `test23.sh` checks the skill's files, its install and its first turn (live when claude answers on Bedrock: under 25
 lines, ending with one question).
+
+## Reaching the UIs with an SSM tunnel
+
+On an EC2 host, an AWS Systems Manager (SSM) port-forwarding session replaces the SSH tunnel. The security group needs no
+inbound rule at all, your IP does not matter, and IAM is the login: whoever may call `ssm:StartSession` on the instance
+may open the tunnel. The UIs stay on `127.0.0.1` on the instance and on your machine.
+
+Prerequisites, on your machine: the AWS CLI, the [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html),
+and AWS credentials that allow `ssm:StartSession` on the instance. On the instance: the SSM agent running (Amazon Linux
+and Ubuntu AMIs ship it) and an instance profile that allows it (`AmazonSSMManagedInstanceCore`).
+
+**Set both of these in `.env.local`, or the tunnel does not work** (the defaults are in `.env`):
+
+```bash
+export SSM_INSTANCE_ID=i-0123456789abcdef0   # the instance that runs the harness
+export SSM_REGION=us-west-2                  # the region of that instance
+```
+
+An instance id exists in one region only. With the wrong region, or none set, the session fails with
+`TargetNotConnected`.
+
+**Only if the Session Manager plugin is not installed on your machine, run `./tunnel-install.sh` first.** If it is
+installed, skip that step. `./tunnel-start.sh` stops with an error that names this script when the plugin is missing.
+
+The tunnel's port, on the instance and on your machine, is `PORT_EXTERNAL_HOME` (8000 by default), the home page's published port.
+
+| Script | What it does |
+|---|---|
+| `./tunnel-install.sh` | only when the plugin is missing: installs the Session Manager plugin on your machine: Homebrew or AWS's bundle on macOS, AWS's `.deb` or `.rpm` on Linux, AWS's installer on Windows (from Git Bash); `./tunnel-uninstall.sh` removes it |
+| `./tunnel-start.sh` | runs `aws ssm start-session --document-name AWS-StartPortForwardingSession` in the background, waits until the local port listens; pid and log in `wd/tunnel/` |
+| `./tunnel-status.sh` | prints the process, the port and whether the home page answers; exit 0 up, 1 down |
+| `./tunnel-stop.sh` | closes the session |
+
+Then browse `http://localhost:8000`. The `*.localhost` UIs work through it as they do through an SSH tunnel.
 
 ## Docker Sandboxes
 
