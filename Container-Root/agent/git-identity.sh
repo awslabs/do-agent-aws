@@ -78,5 +78,7 @@ exec "\${REAL}" "\${PRE[@]}" "\$@"
 EOW
 )
 if [ ! -f "${WRAP_DIR}/git" ] || [ "$(cat "${WRAP_DIR}/git")" != "${WRAPPER}" ]; then
-	printf '%s\n' "${WRAPPER}" > "${WRAP_DIR}/git.tmp" && chmod 755 "${WRAP_DIR}/git.tmp" && mv "${WRAP_DIR:?}/git.tmp" "${WRAP_DIR:?}/git"
+	# the image installs the wrapper at its build, as root (Dockerfile); the agent cannot write the default directory
+	printf '%s\n' "${WRAPPER}" > "${WRAP_DIR}/git.tmp" && chmod 755 "${WRAP_DIR}/git.tmp" && mv "${WRAP_DIR:?}/git.tmp" "${WRAP_DIR:?}/git" \
+		|| echo "git identity: WARNING - the git wrapper is not installed in ${WRAP_DIR} ($(id -un) cannot write it): commits carry the identity above, but the runner's automatic commit and its placeholder author are not refused; rebuild the image (./build.sh)"
 fi

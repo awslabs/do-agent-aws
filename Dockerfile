@@ -95,6 +95,16 @@ ENV AGENT_BUILD=$BUILD
 # written to a git config)
 RUN GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*' /sbom.sh
 
+# The git wrapper of /agent/git-identity.sh (docs/manual/install.md "Git identity"), installed HERE, as root: the
+# container runs as the agent, which cannot write /usr/local/bin, so the script's own install at the container's start
+# fails there ("/usr/local/bin/git.tmp: Permission denied") and no wrapper guards a commit. The wrapper's text depends
+# on nothing of the start, so the start finds it in place and writes nothing. A throwaway HOME keeps root's run out of
+# the agent's .gitconfig. After the SBOM step, which lists third-party components only
+RUN mkdir -p /tmp/git-identity-build \
+    && HOME=/tmp/git-identity-build GIT_USER_NAME= GIT_USER_EMAIL= /agent/git-identity.sh > /dev/null \
+    && rm -rf /tmp/git-identity-build \
+    && test -x /usr/local/bin/git
+
 # The agent's home and the memory API's home (its embedded PostgreSQL data, model cache and tool install) belong to the
 # agent, which runs every process of the container; the image's own files stay root's, read-only to the agent. setup.sh's
 # layer handed them over; this step hands over only what the steps after it created (find ... ! -user agent), so no file
