@@ -136,6 +136,10 @@ if [ -z "${NODE_BIN}" ]; then
 	exit 1
 fi
 
+# the word anyone, alone, is the * of .env's description (every person in SLACK_CHANNELS): made the * here, so the
+# summary below and PARSE_MESSAGES, which know the * only, admit as the word says
+[ "${SLACK_ALLOWED_USERS}" == "anyone" ] && SLACK_ALLOWED_USERS='*'
+
 # the list's state, for the run's summary (allowlist=): none - empty, no person's message reaches the inbox; everyone - a *
 # in the list; else the number of ids. Split EXACTLY as PARSE_MESSAGES splits it - the same /[\s,]+/ in node, so a CR from a
 # CRLF-saved .env.local, a tab, a blank and a comma all separate - and the summary can never disagree with the admission
@@ -153,11 +157,14 @@ fi
 
 # The sender allowlist: user IDs, or the one word anyone - a value that is neither is refused loud, never read as "no one"
 # or "everyone" by accident
-for U in ${SLACK_ALLOWED_USERS//,/ }; do
+# (the words are split with read, never by an unquoted expansion: that expands a * into the names of the files of the
+# working directory, and the documented SLACK_ALLOWED_USERS=* was refused as "'acks.jsonl' is not a Slack user ID")
+read -r -a ALLOWED_WORDS <<< "$(printf '%s' "${SLACK_ALLOWED_USERS}" | tr ',\r\n\t' '    ')"
+for U in "${ALLOWED_WORDS[@]}"; do
 	if [ "${U}" == "anyone" ]; then
-		[ "${SLACK_ALLOWED_USERS}" == "anyone" ] || { err "SLACK_ALLOWED_USERS: anyone stands alone, not beside user IDs (${SLACK_ALLOWED_USERS})"; exit 1; }
-	elif ! [[ "${U}" =~ ^[UW][A-Z0-9]{2,}$ ]]; then
-		err "SLACK_ALLOWED_USERS: '${U}' is not a Slack user ID (U... or W..., comma-separated) or the word anyone"
+		err "SLACK_ALLOWED_USERS: anyone stands alone, not beside user IDs (${SLACK_ALLOWED_USERS})"; exit 1
+	elif [ "${U}" != "*" ] && ! [[ "${U}" =~ ^[UW][A-Z0-9]{2,}$ ]]; then
+		err "SLACK_ALLOWED_USERS: '${U}' is not a Slack user ID (U... or W..., comma-separated), * (every person in SLACK_CHANNELS) or the word anyone"
 		exit 1
 	fi
 done
