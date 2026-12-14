@@ -1,9 +1,13 @@
 #!/bin/bash
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 
-# Host-side test of the terminal's cross-site WebSocket guard (H-1; README.md "tmux in the browser"): any web page the
-# operator visited could open ws://localhost:<home port>/tmux/ws and type into the agent's shell, because ttyd ran
-# without --check-origin and no route of the home proxy looked at the Origin. Run by test.sh like test-exec.sh; needs
-# bash, python3 and the checkout - no Docker, no nginx, no ttyd. Each check FAILS if the property is removed:
+# Host-side test of the terminal's cross-site WebSocket guard (docs/manual/ui.md "tmux in the browser"; SECURITY.md B8
+# and T11): a web page the operator visits must not open ws://localhost:<home port>/tmux/ws and type into the agent's
+# shell. Two layers refuse it: the home proxy's Origin gate on every server block, and ttyd's own origin check (-O,
+# --check-origin), without which the terminal is not started at all. Needs bash, python3 and the checkout - no Docker,
+# no nginx, no ttyd; run ./test-ws-origin.sh (it finds the checkout from its own path). Each check FAILS if its property
+# is removed:
 #   1. the home proxy's config, rendered by Container-Root/agent/home-render.sh twice (the defaults, and every host route
 #      on: the Plane board, the Board, the kanban board and its live-sync route): every server block, the 421 default
 #      server included, has `if ($origin_refused) { return 403; }` at server level before its first location and its first
@@ -19,9 +23,9 @@
 #      non-zero and names the count; the unchanged copy, in the same place, renders
 #   4. ui-start.sh's terminal start (its UI_TMUX block, run alone with start_ui recording the command): ttyd gets -O
 #      (--check-origin) with both ttyd lines' option lists (1.6.x: -R/--readonly, 1.7+: -W/--writable), writable and
-#      watch-only; a ttyd whose --help has no --check-origin is started without -O and a WARNING says the proxy gate
-#      stands alone
-# What it does not prove: a real nginx or ttyd answering - neither is on a stock Mac. In the image, test9.sh check 7
+#      watch-only; a ttyd whose --help has no --check-origin is not started at all (no start_ui) and an ERROR on stderr
+#      says why. PLANTED CONTROL: a copy of ui-start.sh that starts that ttyd anyway, without -O, fails the check
+# What it does not prove: a real nginx or ttyd answering - neither is on a stock Mac. In the image, test9.sh check 7d
 # sends the same foreign-Origin upgrade through the proxy (403, never 101) and straight to ttyd (refused).
 # Uses ./scratch/test-ws-origin (gitignored).
 
@@ -191,9 +195,14 @@ RC=$?
 grep -q "Origin gate(s) for .* server block(s)" "${D}/mutant/out.log" || fail "the refused render does not name the count: $(tail -3 "${D}/mutant/out.log")"
 echo "ok 3 - a home-render.sh that leaves one server block ungated stops the render ($(grep -o '[0-9]* Origin gate(s) for [0-9]* server block(s)' "${D}/mutant/out.log"))"
 
-# --- 4: ttyd gets -O ---
-awk '/^if \[ "\$\{UI_TMUX\}" == "true" \]; then$/ { on = 1 } on { print } on && /^fi$/ { exit }' "${AGENT_DIR}/ui-start.sh" > "${D}/tmux-block.sh"
-grep -q 'start_ui tmux ttyd' "${D}/tmux-block.sh" || fail "ui-start.sh has no UI_TMUX block starting ttyd (the extraction found: $(head -2 "${D}/tmux-block.sh"))"
+# --- 4: ttyd gets -O, and a ttyd without the option is not started ---
+extract_tmux()
+{
+	# extract_tmux <ui-start.sh> <out>: its UI_TMUX block, to run alone
+	awk '/^if \[ "\$\{UI_TMUX\}" == "true" \]; then$/ { on = 1 } on { print } on && /^fi$/ { exit }' "$1" > "$2"
+	grep -q 'start_ui tmux ttyd' "$2" || fail "$1 has no UI_TMUX block starting ttyd (the extraction found: $(head -2 "$2"))"
+}
+extract_tmux "${AGENT_DIR}/ui-start.sh" "${D}/tmux-block.sh"
 mkdir -p "${D}/bin"
 cat > "${D}/bin/ttyd" << 'EOF'
 #!/bin/bash
@@ -209,22 +218,50 @@ HELP_17='    -W, --writable          Allow clients to write to the TTY (readonly
 HELP_NONE='    -W, --writable          Allow clients to write to the TTY (readonly by default)'
 tmux_start()
 {
-	# tmux_start <help text> <UI_TMUX_WRITABLE>: the block run with start_ui recording the ttyd command, one word a line
-	PATH="${D}/bin:${PATH}" TTYD_HELP_TEXT="$1" UI_TMUX=true UI_TMUX_WRITABLE="$2" UI_PORT_TMUX=7681 \
+	# tmux_start <block> <help text> <UI_TMUX_WRITABLE>: the block run alone; start_ui records each start on stdout
+	# ("start_ui <name>", then the command one word a line), and the block's stderr goes to ${D}/tmux.err
+	PATH="${D}/bin:${PATH}" TTYD_HELP_TEXT="$2" UI_TMUX=true UI_TMUX_WRITABLE="$3" UI_PORT_TMUX=7681 \
 		UI_BACKEND_LISTEN_HOST=127.0.0.1 AGENT_DIR=/agent bash -c '
-start_ui() { shift 3; printf "%s\n" "$@"; }
-. "$0"' "${D}/tmux-block.sh"
+start_ui() { echo "start_ui $1"; shift 3; printf "%s\n" "$@"; }
+. "$0"' "$1" 2> "${D}/tmux.err"
 }
 for CASE in "16 true -R" "16 false -R" "17 true -W" "17 false -W"; do
 	set -- ${CASE}
 	HELP_VAR=HELP_$1
-	OUT=$(tmux_start "${!HELP_VAR}" "$2")
+	OUT=$(tmux_start "${D}/tmux-block.sh" "${!HELP_VAR}" "$2")
+	[ "$(echo "${OUT}" | head -2 | tr '\n' ' ')" == "start_ui tmux ttyd " ] \
+		|| fail "ttyd ${1/1/1.}.x, UI_TMUX_WRITABLE=$2: the block did not start ttyd as the tmux UI: $(echo "${OUT}" | tr '\n' ' ')"
 	echo "${OUT}" | grep -qx -- '-O' || fail "ttyd ${1/1/1.}.x, UI_TMUX_WRITABLE=$2: ttyd was started without -O (--check-origin): $(echo "${OUT}" | tr '\n' ' ')"
-	echo "${OUT}" | head -1 | grep -qx ttyd || fail "the recorded command is not ttyd: $(echo "${OUT}" | tr '\n' ' ')"
+	[ -s "${D}/tmux.err" ] && fail "ttyd ${1/1/1.}.x, UI_TMUX_WRITABLE=$2: the start printed on stderr: $(cat "${D}/tmux.err")"
 done
-OUT=$(tmux_start "${HELP_NONE}" true)
-echo "${OUT}" | grep -qx -- '-O' && fail "a ttyd with no --check-origin in its --help was given -O (it would refuse to start)"
-echo "${OUT}" | grep -q "WARNING - this ttyd has no --check-origin" || fail "a ttyd without --check-origin started with no WARNING: $(echo "${OUT}" | tr '\n' ' ')"
-echo "ok 4 - ui-start.sh starts ttyd with -O (--check-origin) on both ttyd lines, writable and watch-only; a ttyd without the option starts without it and a WARNING"
+ttyd_refused()
+{
+	# ttyd_refused <block>: run with a ttyd whose --help has no --check-origin, the block starts nothing (no start_ui)
+	# and an ERROR on stderr says why; otherwise it prints what the block did and returns 1
+	local OUT
+	OUT=$(tmux_start "$1" "${HELP_NONE}" true)
+	if echo "${OUT}" | grep -q '^start_ui '; then
+		echo "a ttyd without --check-origin was started: $(echo "${OUT}" | tr '\n' ' ')"
+		return 1
+	fi
+	grep -q '^tmux: ERROR - not started: .*has no --check-origin option' "${D}/tmux.err" && return 0
+	echo "a ttyd without --check-origin was not started, but no ERROR on stderr says why (stderr: $(tr '\n' ' ' < "${D}/tmux.err"); stdout: $(echo "${OUT}" | tr '\n' ' '))"
+	return 1
+}
+WHY=$(ttyd_refused "${D}/tmux-block.sh") || fail "${WHY}"
+# PLANTED CONTROL: a copy of ui-start.sh that starts that ttyd anyway, without -O, right after its ERROR line
+python3 -I - "${AGENT_DIR}/ui-start.sh" "${D}/ui-start-control.sh" << 'PY' || fail "could not plant the ttyd control"
+import re, sys
+s = open(sys.argv[1]).read()
+m = re.search(r'(?m)^([ \t]*)echo "tmux: ERROR - not started:.*\n', s)
+if not m:
+    sys.exit("ui-start.sh has no tmux ERROR line to plant the control after")
+start = m.group(1) + 'start_ui tmux ttyd / ttyd -p "${UI_PORT_TMUX}" -b /tmux --url-arg ${TTYD_IFACE_ARGS} ${TTYD_MODE_ARGS} env AGENT_TMUX_SESSION_NAME="${AGENT_TMUX_SESSION_NAME:-agent}" "${AGENT_DIR}/tmux-attach.sh"\n'
+open(sys.argv[2], "w").write(s[:m.end()] + start + s[m.end():])
+PY
+extract_tmux "${D}/ui-start-control.sh" "${D}/tmux-block-control.sh"
+WHY=$(ttyd_refused "${D}/tmux-block-control.sh") && fail "PLANTED CONTROL: a ui-start.sh that starts a ttyd without --check-origin, without -O, passed the check"
+echo "${WHY}" | grep -q '^a ttyd without --check-origin was started: ' || fail "PLANTED CONTROL: the check failed for another reason: ${WHY}"
+echo "ok 4 - ui-start.sh starts ttyd with -O (--check-origin) on both ttyd lines, writable and watch-only; a ttyd without the option is not started and an ERROR on stderr says why (control: a copy that starts it anyway, without -O, fails)"
 
 echo "Test-ws-origin succeeded"

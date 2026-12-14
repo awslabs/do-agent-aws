@@ -537,20 +537,24 @@ if [ "${UI_TMUX}" == "true" ]; then
 	fi
 	# Cross-site WebSocket hijacking guard: -O/--check-origin makes ttyd refuse a websocket whose Origin is not its own
 	# Host (a browser always sends Origin on a websocket; a page on another site would otherwise open /tmux/ws and type
-	# into the agent's shell). Both ttyd lines take -O (1.6.x and 1.7+); it is detected like the mode flag above, and a
-	# binary without it is started anyway with a WARNING - the home proxy's Origin gate (home-render.sh) still refuses
+	# into the agent's shell). The home proxy refuses such a request before ttyd sees it (home-render.sh's same-origin
+	# gate); ttyd's own check also covers a client that reaches its port directly. Both ttyd lines take -O (1.6.x and
+	# 1.7+); it is detected like the mode flag above, and a binary without it is not started at all - the writable
+	# terminal is never served without its origin check
 	TTYD_ORIGIN_ARGS=""
 	if echo "${TTYD_OPTIONS}" | grep -q -- '--check-origin'; then
 		TTYD_ORIGIN_ARGS="-O"
 	else
-		echo "tmux: WARNING - this ttyd has no --check-origin; the terminal's websocket relies on the home proxy's Origin gate alone"
+		echo "tmux: ERROR - not started: this ttyd ($(command -v ttyd)) has no --check-origin option, and the browser terminal is never served without its origin check" >&2
 	fi
 	# The page URL may name a session (/tmux/?arg=<session>, ?arg=pick for the menu): --url-arg hands each arg= to
 	# /agent/tmux-attach.sh as one argument word, which attaches only to a session of this container's own tmux server;
 	# with none, the agent session as before
-	start_ui tmux ttyd / ttyd -p "${UI_PORT_TMUX}" -b /tmux --url-arg \
-		${TTYD_IFACE_ARGS} ${TTYD_MODE_ARGS} ${TTYD_ORIGIN_ARGS} \
-		env AGENT_TMUX_SESSION_NAME="${AGENT_TMUX_SESSION_NAME:-agent}" "${AGENT_DIR}/tmux-attach.sh"
+	if [ "${TTYD_ORIGIN_ARGS}" == "-O" ]; then
+		start_ui tmux ttyd / ttyd -p "${UI_PORT_TMUX}" -b /tmux --url-arg \
+			${TTYD_IFACE_ARGS} ${TTYD_MODE_ARGS} ${TTYD_ORIGIN_ARGS} \
+			env AGENT_TMUX_SESSION_NAME="${AGENT_TMUX_SESSION_NAME:-agent}" "${AGENT_DIR}/tmux-attach.sh"
+	fi
 fi
 
 if [ "${UI_CHAT}" == "true" ]; then
