@@ -20,6 +20,10 @@
 #
 # On a host without a metadata service the control cannot answer; set
 # SBX_ALLOW_NO_IMDS=1 there to accept a control without an answer (logged).
+#
+# build.sh (TO=sandbox, with SANDBOX_BUILD_PROGRESS on) sources this file for
+# SBX_KIT_FRONTEND alone: its progress build runs on the host engine's builder,
+# not in the builder below.
 
 SBX_BUILD_NET=${SBX_BUILD_NET:-do-agent-aws-sandbox-build}
 SBX_BUILDER=${SBX_BUILDER:-do-agent-aws-sandbox-imds-blocked}

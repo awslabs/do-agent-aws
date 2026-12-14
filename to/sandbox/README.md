@@ -133,7 +133,9 @@ that repository is private.
 | `template/sandbox.dockerfile` | the sandbox layer, appended to the repository `Dockerfile` |
 | `template/do-agent-aws-sandbox-context.md` | instructions the sandbox gives the agent (`CLAUDE.md` profile) |
 | `render.sh` | renders `app/do-agent-aws-sandbox/` from HEAD: descriptor, `Dockerfile` + sandbox layer, and every source its `COPY`/`ADD` lines name (`Container-Root/`, `README.md`, the `docs/` files the image serves), minus what `.dockerignore` excludes; it stops, naming the source, when HEAD lacks one |
-| `build-env.sh` | sourced by test2.sh and `push-kit.sh`: the kit builder, whose build steps cannot reach the instance metadata service |
+| `build-env.sh` | sourced by test2.sh and `push-kit.sh`: the kit builder, whose build steps cannot reach the instance metadata service; `./build.sh` reads only its pinned kit frontend (`SBX_KIT_FRONTEND`) from it |
+| `setup-secrets.sh` | run by `./run.sh` before `sbx create`: the sandbox's `bedrock` secret from a long-term key in `AWS_BEARER_TOKEN_BEDROCK`, with a WARNING ("Automatic secret setup with `TO=sandbox`") |
+| `cleanup-secrets.sh` | run by `./stop.sh` after `sbx rm`: removes the token script `setup-secrets.sh` wrote |
 | `push-kit.sh` | pushes the kit image to a Docker Hub repository it has confirmed private, or refuses |
 | `bedrock-token.sh` | host-side helper: prints a short-term Amazon Bedrock API key, the value of the sandbox-scoped `bedrock` secret; installed outside every sandbox mount ("Model credential") |
 | `sbxenv.yaml` | the same setup as a declarative `sbx env` file (experimental) |
@@ -285,7 +287,8 @@ KIT_TCK=$PWD/kit-tck to/sandbox/test/test2.sh
 ```
 
 The checksum file comes from the same release as the tool, so this checks the download's
-integrity, not who built it. test2.sh pins the kit frontend by digest
+integrity, not who built it. test2.sh, `push-kit.sh` and the progress build of `./build.sh`
+(`SANDBOX_BUILD_PROGRESS`, on by default) pin the kit frontend by digest
 (`BUILDKIT_SYNTAX=docker/sandbox-kit:3@sha256:e6a3977...`); the descriptor keeps the literal
 `# syntax=docker/sandbox-kit:3` line the specification dispatches on.
 
@@ -487,42 +490,47 @@ agent layer verify that.
 
 ## Automatic secret setup with `TO=sandbox`
 
-When you run `./run.sh` with `TO=sandbox` in `.env.local`, the script automatically configures
-sbx secrets from your environment variables. This eliminates the need to manually run
-`sbx secret set` commands before each sandbox creation.
+The kit's own credential path stores no key: `bedrock-token.sh` as the command of the
+sandbox-scoped `bedrock` secret makes a short-term key at each refresh ("Model credential").
+Where that path is not set up, `./run.sh` with `TO=sandbox` can set the secret from a
+long-term Amazon Bedrock API key in the environment instead, and says so.
 
 **How it works:**
 
-1. Before `sbx create`, `run.sh` calls `to/sandbox/setup-secrets.sh` to configure secrets
-2. The script detects credential environment variables (e.g., `AWS_BEARER_TOKEN_BEDROCK`)
-3. For each detected credential, it creates a secure token provider script in
-   `~/.local/share/sbx-bedrock/token-${SANDBOX_NAME}.sh`
-4. It configures the sbx secret to call this script with `--refresh 55m`
-5. When you run `./stop.sh`, `cleanup-secrets.sh` removes the token provider scripts
+1. Before `sbx create`, `run.sh` calls `to/sandbox/setup-secrets.sh <sandbox name>`. With
+   `AWS_BEARER_TOKEN_BEDROCK` unset, empty or `proxy-managed` it does nothing.
+2. Otherwise it writes the key into a token provider script,
+   `~/.local/share/sbx-bedrock/token-<sandbox name>.sh` (mode 0500, in a directory of mode
+   0700): under umask 077 to a temporary file in that directory, then moved into place, so a
+   second run with a rotated key replaces the script whole and sbx never runs a half-written one.
+3. It prints a WARNING that names `AWS_BEARER_TOKEN_BEDROCK`, never its value: the long-term
+   key is stored in that script until `./stop.sh` removes it, and the secret serves it
+   unchanged at every refresh.
+4. It runs `sbx secret set bedrock --sandbox <sandbox name> --command <script> --refresh 55m`;
+   sbx gets the script's path, never the key, in its words or its environment.
+5. A write that fails, a directory or link where the script goes, or an `sbx secret set` that
+   fails stops `./run.sh` before the create with one ERROR line and leaves no file with the key.
+6. With `DRY_RUN=true` it prints the path and the `sbx secret set` command, and writes and runs
+   nothing.
+7. `./stop.sh` runs `to/sandbox/cleanup-secrets.sh <sandbox name>` after `sbx rm`: it removes
+   the sandbox's token script and a temporary file of it that a killed run left, nothing else
+   (the directory, other sandboxes' scripts and `bedrock-token.sh` stay).
 
-**Supported credentials:**
-
-- **bedrock**: Set `AWS_BEARER_TOKEN_BEDROCK` in `.env.local` to your bearer token
-  (e.g., `export AWS_BEARER_TOKEN_BEDROCK=ABSK...`). The script automatically configures
-  the sandbox-scoped `bedrock` secret before create.
-
-**Example `.env.local`:**
+**Example `.env.local`** (a long-term key at rest on this host; prefer the short-term key):
 
 ```bash
 export TO=sandbox
-export AWS_BEARER_TOKEN_BEDROCK=<bedrock_key>=
+export AWS_BEARER_TOKEN_BEDROCK=<long-term Amazon Bedrock API key>
 ```
-
-Then simply:
 
 ```bash
-./run.sh    # Secrets are configured automatically before sbx create
-./stop.sh   # Token scripts are cleaned up after sbx rm
+./run.sh    # WARNING: the key is stored in ~/.local/share/sbx-bedrock/token-<sandbox name>.sh
+./stop.sh   # removes it after sbx rm
 ```
 
-**Manual override:** If you prefer the manual approach (using `bedrock-token.sh` with
-AWS profiles), set `AWS_BEARER_TOKEN_BEDROCK=proxy-managed` or leave it unset. The
-automatic setup only activates when the variable contains an actual token value.
+**Short-term key instead:** leave `AWS_BEARER_TOKEN_BEDROCK` unset or set it to
+`proxy-managed`; the automatic setup then does nothing, and the secret is set with
+`bedrock-token.sh` as its command ("Model credential").
 
 ## Model credential (Amazon Bedrock)
 
