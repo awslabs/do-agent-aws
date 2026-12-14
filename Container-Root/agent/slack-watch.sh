@@ -93,15 +93,20 @@
 #   SLACK_THREAD_FAIL_SKIP, SLACK_THREAD_FAIL_BACKOFF - after this many replies calls in a row answered
 #                          with an API error (default 3) a thread is skipped for this many seconds (default
 #                          600), logged; a 429 or a transport failure is not counted
-#   SLACK_ALLOWED_USERS  - comma- or space-separated Slack user IDs (U...) whose messages reach the inbox: the people
-#                          who may instruct the agent. Empty (the shipped default) = NO person's message does (fail-closed
-#                          since 2026-11-22, H-4; until then empty admitted every person in SLACK_CHANNELS); a * anywhere
-#                          in the list = every person in SLACK_CHANNELS, knowingly. Whatever it holds, a message from
+#   SLACK_ALLOWED_USERS  - comma- or space-separated Slack user IDs (U... or W...) whose messages reach the inbox: the
+#                          people who may instruct the agent. Empty (the shipped default) = NO person's message does
+#                          (fail-closed since 2026-11-22, H-4; until then empty admitted every person in SLACK_CHANNELS);
+#                          a * anywhere in the list, or the one word anyone as the whole value (the same), = every person
+#                          in SLACK_CHANNELS, knowingly - in a shared channel that includes members of other workspaces.
+#                          Any other word stops the watch (exit 1, naming the setting). Whatever it holds, a message from
 #                          another bot or app (bot_id, subtype bot_message) or with no user never reaches the inbox, and
 #                          the agent's own posts (identity) still do - the chat responder and the loop recognize and skip
 #                          them. A message left out still moves the cursor (it is not read again) and still registers
 #                          its thread; the run's summary counts what was left out and names the list's state,
-#                          allowlist=none|everyone|<n> (README.md "Slack connectivity"; the doctor's slack row says the same)
+#                          allowlist=none|everyone|<n> (docs/manual/channels.md "Slack connectivity"; the doctor's slack
+#                          row says the same). A WARNING on stderr - the watch log of the responder and the loop - says
+#                          when the list's state decided a person's message in the run: the list empty and one left out
+#                          (nobody may instruct the agent yet), or a * and one taken (anyone in the channels may)
 
 SLACK_API_BASE=${SLACK_API_BASE:-https://slack.com/api}
 SLACK_DIR=${SLACK_DIR:-/wd/slack}
@@ -155,8 +160,8 @@ if [ -z "${SLACK_CHANNELS}" ]; then
 	exit 1
 fi
 
-# The sender allowlist: user IDs, or the one word anyone - a value that is neither is refused loud, never read as "no one"
-# or "everyone" by accident
+# The sender allowlist: user IDs and *, or the one word anyone alone (made the * above) - a value with any other word is
+# refused loud, never read as "no one" or "everyone" by accident
 # (the words are split with read, never by an unquoted expansion: that expands a * into the names of the files of the
 # working directory, and the documented SLACK_ALLOWED_USERS=* was refused as "'acks.jsonl' is not a Slack user ID")
 read -r -a ALLOWED_WORDS <<< "$(printf '%s' "${SLACK_ALLOWED_USERS}" | tr ',\r\n\t' '    ')"
@@ -184,10 +189,12 @@ fi
 # stdin: raw API response; argv: <channel>
 # stdout, tab-separated:
 #   ERR\t<error>                     when ok:false
-#   MSG\t<ts>\t<one-line JSON>\t<1|0> per message (ts/channel/user/text; thread_ts when in a thread); the last field
+#   MSG\t<ts>\t<one-line JSON>\t<1|0>\t<1|0>
+#                                    per message (ts/channel/user/text; thread_ts when in a thread); the 4th field
 #                                    is 1 when the message may reach the inbox (admitted, below), 0 when it is left
 #                                    out - every MSG line still counts for the cursors, so a left-out message is not
-#                                    read again
+#                                    read again; the 5th is 1 for a person's message that is not the agent's own (it
+#                                    decides nothing: the run's WARNING about the list counts those)
 #   THR\t<parent_ts>                 per thread parent discovered (reply_count>0 or a reply's thread_ts)
 #   TOP\t<ts>\t<user>                per admitted top-level message from a user with no thread yet
 # Admitted (H-2, H-4): the agent's own post (its user is SLACK_SELF_ID, the identity), or a person's message - a user, no
@@ -213,7 +220,8 @@ process.stdin.on("end", () => {
 		const o = { ts: m.ts, channel: channel, user: m.user || m.bot_id || "", text: m.text || "" };
 		if (m.thread_ts) o.thread_ts = m.thread_ts;
 		const ok = admitted(m);
-		console.log("MSG\t" + m.ts + "\t" + JSON.stringify(o) + "\t" + (ok ? "1" : "0"));
+		const someone = person(m) && m.user !== self;
+		console.log("MSG\t" + m.ts + "\t" + JSON.stringify(o) + "\t" + (ok ? "1" : "0") + "\t" + (someone ? "1" : "0"));
 		if (m.reply_count && m.reply_count > 0) console.log("THR\t" + m.ts);
 		if (m.thread_ts && m.thread_ts !== m.ts) console.log("THR\t" + m.thread_ts);
 		if (ok && m.user && !m.thread_ts && !(m.reply_count > 0) && (!m.subtype || m.subtype === "file_share"))
@@ -580,12 +588,15 @@ for CHANNEL in $(echo "${SLACK_CHANNELS}" | tr ',' ' '); do
 	# lists move, so the next run brings the same messages. Anything less would advance the cursor past
 	# messages no inbox holds.
 	BATCH=$(mktemp)
-	# each message once, then only the admitted ones (the MSG line's last field, see PARSE_MESSAGES); the left-out
-	# ones are counted for the run's summary - their ts already moved the cursor
+	# each message once, then only the admitted ones (the MSG line's 4th field, see PARSE_MESSAGES); the left-out
+	# ones are counted for the run's summary - their ts already moved the cursor - and a person's messages (the 5th
+	# field), left out and taken, for the WARNING after the channels
 	cat "${CH_HIST[${CHANNEL}]}" "${CH_REPL[${CHANNEL}]}" | sort -t "$(printf '\t')" -k2,2n -u > "${BATCH}.all"
 	awk -F '\t' '$4 != "0"' "${BATCH}.all" | cut -f3 > "${BATCH}"
 	CH_LEFT_OUT=$(awk -F '\t' '$4 == "0"' "${BATCH}.all" | grep -c .)
 	TOTAL_LEFT_OUT=$(( ${TOTAL_LEFT_OUT:-0} + ${CH_LEFT_OUT:-0} ))
+	PEOPLE_LEFT_OUT=$(( ${PEOPLE_LEFT_OUT:-0} + $(awk -F '\t' '$4 == "0" && $5 == "1"' "${BATCH}.all" | grep -c .) ))
+	PEOPLE_TAKEN=$(( ${PEOPLE_TAKEN:-0} + $(awk -F '\t' '$4 != "0" && $5 == "1"' "${BATCH}.all" | grep -c .) ))
 	rm -f "${BATCH:?}.all"
 	BATCH_BYTES=$(stat -c %s "${BATCH}")
 	if [ "${BATCH_BYTES}" -gt 0 ]; then
@@ -632,6 +643,16 @@ for CHANNEL in $(echo "${SLACK_CHANNELS}" | tr ',' ' '); do
 done
 flock -u 8
 cleanup_run
+
+# the list's state, said on stderr (the watch log of the responder and the loop) when it decided a person's message in
+# this run: the list empty and a person's message left out - nobody may instruct the agent until the list names them;
+# a * (or anyone) and a person's message taken - every person in the channels may. Nothing else, so a quiet channel
+# does not fill the log; who is admitted is PARSE_MESSAGES' alone
+if [ "${ALLOWLIST_STATE}" = "none" ] && [ "${PEOPLE_LEFT_OUT:-0}" -gt 0 ]; then
+	echo "WARNING: SLACK_ALLOWED_USERS is empty, so no person's message reaches the agent (${PEOPLE_LEFT_OUT} left out in this run) - set the Slack user IDs of the people who may drive it in .env.local, or * (the same as anyone) to admit every person in SLACK_CHANNELS knowingly (docs/manual/channels.md \"Slack connectivity\")" >&2
+elif [ "${ALLOWLIST_STATE}" = "everyone" ] && [ "${PEOPLE_TAKEN:-0}" -gt 0 ]; then
+	echo "WARNING: SLACK_ALLOWED_USERS holds * (or is anyone), so every person in SLACK_CHANNELS may instruct the agent; in a shared channel that includes members of other workspaces (${PEOPLE_TAKEN} message(s) of people taken in this run) - unless that is meant, set the Slack user IDs of the people who may drive it in .env.local (docs/manual/channels.md \"Slack connectivity\")" >&2
+fi
 
 SUMMARY="$(date -u +%Y-%m-%dT%H:%M:%SZ) new=${TOTAL_NEW} replies=${TOTAL_REPLIES} deferred=${DEFERRED} left_out=${TOTAL_LEFT_OUT:-0} allowlist=${ALLOWLIST_STATE} inbox=$(count_lines "${INBOX}")"
 echo "${SUMMARY}" > "${SLACK_DIR}/last-watch"
