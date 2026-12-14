@@ -12,13 +12,15 @@
 #   1. REGISTRY empty (.env's default) and no .env.local at all: exit 1 with one ERROR line naming REGISTRY, no line
 #      about a missing .env.local, and neither aws nor docker ran - docker login without a host is Docker Hub, which must
 #      never receive an ECR token
-#   2. a REGISTRY that is not an Amazon ECR registry host (PLANTED: another registry's path, a Docker Hub namespace, the
-#      ECR host name inside another host's name and after another host, an 11-digit account, a repository path after the
-#      host, a scheme, a port, Amazon ECR Public, a second line): exit 1 with one ERROR line naming it, nothing ran
-#   3. an ECR registry host in .env.local, with the trailing / and without, in three regions (one of them us-gov-west-1):
-#      the two commands are aws ecr get-login-password --region <the host's region> (PLANTED: AWS_REGION and
-#      AWS_DEFAULT_REGION name another one) and docker login --username AWS --password-stdin <the host, no slash>;
-#      docker read the planted token on stdin; exit 0
+#   2. a REGISTRY that does not start with an Amazon ECR registry host (PLANTED: another registry's path, a Docker Hub
+#      namespace, the ECR host name inside another host's name and after another host, the FIPS and the dual-stack host
+#      names inside another host's name, the ECR host followed by @ and another host, an 11-digit account, a scheme, a
+#      port, Amazon ECR Public, a second line): exit 1 with one ERROR line naming it, nothing ran
+#   3. an ECR registry host in .env.local, with the trailing / and without, with a repository path (team/), in its FIPS
+#      and its two dual-stack forms, in six regions (us-gov-west-1 among them): the two commands are aws ecr
+#      get-login-password --region <the host's region> (PLANTED: AWS_REGION and AWS_DEFAULT_REGION name another one) and
+#      docker login --username AWS --password-stdin <the host alone, no path, no slash>; docker read the planted token
+#      on stdin; exit 0
 #   4. ./login.sh public: aws ecr-public get-login-password --region us-east-1 and docker login --username AWS
 #      --password-stdin public.ecr.aws, the token on stdin, exit 0, with REGISTRY empty (public needs none)
 #   5. ./login.sh <registry>: docker login <registry>, the argument one word (PLANTED: a space and a glob in it), no aws;
@@ -114,7 +116,8 @@ echo "ok 1 - REGISTRY empty, no .env.local: exit 1, one ERROR line naming REGIST
 N=0
 for V in registry.company.com/demo/ myaccount/ 123456789012.dkr.ecr.us-east-1.amazonaws.com.attacker.example/ \
 	attacker.example/123456789012.dkr.ecr.us-east-1.amazonaws.com/ 12345678901.dkr.ecr.us-east-1.amazonaws.com/ \
-	123456789012.dkr.ecr.us-east-1.amazonaws.com/team/ https://123456789012.dkr.ecr.us-east-1.amazonaws.com/ \
+	123456789012.dkr.ecr-fips.us-east-1.amazonaws.com.attacker.example/ 123456789012.dkr-ecr.us-east-1.on.aws.attacker.example/ \
+	123456789012.dkr.ecr.us-east-1.amazonaws.com@attacker.example/ https://123456789012.dkr.ecr.us-east-1.amazonaws.com/ \
 	123456789012.dkr.ecr.us-east-1.amazonaws.com:443/ 123456789012.dkr.ecr..amazonaws.com/ public.ecr.aws/ \
 	"$(printf '123456789012.dkr.ecr.us-east-1.amazonaws.com\nattacker.example')"; do
 	local_env "$(printf 'export REGISTRY=%q' "${V}")"
@@ -127,10 +130,12 @@ echo "ok 2 - ${N} values of REGISTRY that are not an Amazon ECR registry host: e
 # --- 3. an ECR registry host: the token from the host's region, to docker login on stdin ---
 N=0
 for V in 123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/:ap-southeast-2 210987654321.dkr.ecr.eu-central-1.amazonaws.com:eu-central-1 \
-	123456789012.dkr.ecr.us-gov-west-1.amazonaws.com/:us-gov-west-1; do
+	123456789012.dkr.ecr.us-gov-west-1.amazonaws.com/:us-gov-west-1 123456789012.dkr.ecr.us-east-1.amazonaws.com/team/:us-east-1 \
+	123456789012.dkr.ecr-fips.us-gov-west-1.amazonaws.com/:us-gov-west-1 123456789012.dkr-ecr.eu-west-1.on.aws/team/sub:eu-west-1 \
+	210987654321.dkr-ecr-fips.us-east-2.on.aws:us-east-2; do
 	R=${V##*:}
 	V=${V%:*}
-	H=${V%/}
+	H=${V%%/*}
 	local_env "export REGISTRY=${V}"
 	RC=$(run)
 	[ "${RC}" == "0" ] || fail "3: login.sh exited ${RC} for REGISTRY=${V} (expected 0): $(out)"
@@ -141,7 +146,7 @@ for V in 123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/:ap-southeast-2 21098
 	no_token 3
 	N=$((N + 1))
 done
-echo "ok 3 - ${N} ECR registry hosts (with the trailing / and without, us-gov-west-1 among them): aws ecr get-login-password --region <the host's region>, not AWS_REGION's, piped to docker login --username AWS --password-stdin <the host without the slash>; the token on stdin only; exit 0"
+echo "ok 3 - ${N} ECR registry hosts (with the trailing / and without, with a repository path, FIPS and dual-stack, us-gov-west-1 among them): aws ecr get-login-password --region <the host's region>, not AWS_REGION's, piped to docker login --username AWS --password-stdin <the host alone>; the token on stdin only; exit 0"
 
 # --- 4. ./login.sh public ---
 no_local_env
