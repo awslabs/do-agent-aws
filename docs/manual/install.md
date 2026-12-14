@@ -304,14 +304,15 @@ inbound rule at all, your IP does not matter, and IAM is the login: whoever may 
 may open the tunnel. The UIs stay on `127.0.0.1` on the instance and on your machine.
 
 Prerequisites, on your machine: the AWS CLI, the [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html),
-and AWS credentials that allow `ssm:StartSession` on the instance. On the instance: the SSM agent running (Amazon Linux
-and Ubuntu AMIs ship it) and an instance profile that allows it (`AmazonSSMManagedInstanceCore`).
+and AWS credentials that allow `ssm:StartSession` on the instance (the least-privilege policy is below). On the
+instance: the SSM agent running (Amazon Linux and Ubuntu AMIs ship it) and an instance profile that allows it
+(`AmazonSSMManagedInstanceCore`, or the smaller policy below - the agent container can reach that profile).
 
 **Set both of these in `.env.local`, or the tunnel does not work** (the defaults are in `.env`):
 
 ```bash
 export SSM_INSTANCE_ID=i-0123456789abcdef0   # the instance that runs the harness
-export SSM_REGION=us-west-2                  # the region of that instance
+export SSM_REGION=us-east-1                  # the region of that instance
 ```
 
 An instance id exists in one region only. With the wrong region, or none set, the session fails with
@@ -330,6 +331,86 @@ The tunnel's port, on the instance and on your machine, is `PORT_EXTERNAL_HOME` 
 | `./tunnel-stop.sh` | closes the session, and nothing else: a recorded pid that `ps` does not show as the tunnel's `aws ssm start-session` is never signalled |
 
 Then browse `http://localhost:8000`. The `*.localhost` UIs work through it as they do through an SSH tunnel.
+
+**The least-privilege policy for whoever opens the tunnel.** Attach this to the operator's own user or role (the
+account, region and instance below are examples): it allows a port-forwarding session to the one instance (to any of
+its ports: the document takes the port as a parameter), and the resume and end of the caller's own sessions - no shell
+session, no other document, no other instance.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "PortForwardingToTheHarnessHost",
+      "Effect": "Allow",
+      "Action": "ssm:StartSession",
+      "Resource": [
+        "arn:aws:ec2:us-east-1:111122223333:instance/i-0123456789abcdef0",
+        "arn:aws:ssm:*:*:document/AWS-StartPortForwardingSession"
+      ],
+      "Condition": {
+        "BoolIfExists": { "ssm:SessionDocumentAccessCheck": "true" }
+      }
+    },
+    {
+      "Sid": "OwnSessionsOnly",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:TerminateSession",
+        "ssm:ResumeSession",
+        "ssmmessages:OpenDataChannel"
+      ],
+      "Resource": "arn:aws:ssm:us-east-1:111122223333:session/*",
+      "Condition": {
+        "StringEquals": { "ssm:resourceTag/aws:ssmmessages:session-id": "${aws:userid}" }
+      }
+    }
+  ]
+}
+```
+
+- `ssm:StartSession` needs both resources: the instance, and the session document named with `--document-name`
+  (`AWS-StartPortForwardingSession` is a document AWS owns, written the way AWS's samples write `AWS-StartSSHSession`).
+  `ssm:SessionDocumentAccessCheck` makes Session Manager check the caller's permission on the document of the request -
+  also when none is named, as with a plain `aws ssm start-session --target ...`, which asks for the default shell
+  document (`SSM-SessionManagerRunShell`) that this policy does not grant.
+- Session Manager tags every session with `aws:ssmmessages:session-id`, which the condition compares with the caller's
+  `aws:userid`, so the second statement reaches the caller's own sessions only. AWS's current samples grant
+  `ssmmessages:OpenDataChannel` beside `ssm:TerminateSession` and `ssm:ResumeSession`, scoped the same way.
+- AWS's sample end-user policy also grants `ssm:SendCommand`, for the EC2 console to update an old SSM agent; the
+  tunnel does not need it, so leave it out. When the session preferences encrypt session data with a KMS key, add
+  `kms:GenerateDataKey` on that key.
+
+**The instance profile is reachable from the agent container.** With the IMDS hop limit at 2, which the instance-role
+route to Bedrock needs ([AWS credentials](aws.md#aws-credentials), [docs/bedrock/README.md](../bedrock/README.md#3-give-the-container-credentials)),
+or with IMDSv1 still allowed at any hop limit, the agent in the container gets the instance role's credentials from
+IMDS and can call whatever that role allows, its Systems Manager permissions included: `AmazonSSMManagedInstanceCore`
+lets it read Parameter Store (`ssm:GetParameter` and `ssm:GetParameters` on every parameter) and make the calls the
+SSM agent makes for the instance (the `ssmmessages` and `ec2messages` channels). So:
+
+- Never give the credentials the agent uses - the instance role, or a profile in the `~/.aws` the container mounts -
+  `ssm:StartSession` or `ssm:SendCommand` on its own host: the agent could then open a session to, or run commands on,
+  the host it is contained on. The policy above belongs to the operator's identity only.
+- When Session Manager is all the instance needs Systems Manager for, attach AWS's minimal Session Manager instance
+  policy in place of `AmazonSSMManagedInstanceCore`: `ssm:UpdateInstanceInformation` and
+  `ssmmessages:CreateControlChannel`, `CreateDataChannel`, `OpenControlChannel` and `OpenDataChannel` (plus
+  `kms:Decrypt` on the key, for encrypted sessions). It still lets the holder make the SSM agent's calls; only keeping
+  IMDS from the container removes that.
+- When the agent does not use the instance role (a named profile, or `AWS_*` variables), require IMDSv2 and keep the
+  hop limit at 1: the container then cannot use IMDS (the token's answer does not reach it, and IMDSv1 is refused),
+  while the SSM agent on the host still can.
+
+```bash
+aws ec2 modify-instance-metadata-options --instance-id i-0123456789abcdef0 --http-tokens required --http-put-response-hop-limit 1
+```
+
+AWS's references: [sample IAM policies for Session Manager](https://docs.aws.amazon.com/systems-manager/latest/userguide/getting-started-restrict-access-quickstart.html),
+[session documents in IAM policies](https://docs.aws.amazon.com/systems-manager/latest/userguide/getting-started-specify-session-document.html),
+[the `ssm:SessionDocumentAccessCheck` and session condition keys](https://docs.aws.amazon.com/service-authorization/latest/reference/list_ssm.html),
+[the minimal Session Manager instance role](https://docs.aws.amazon.com/systems-manager/latest/userguide/getting-started-create-iam-instance-profile.html),
+[`AmazonSSMManagedInstanceCore`](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AmazonSSMManagedInstanceCore.html),
+and [blocking IMDS from containers](https://docs.aws.amazon.com/eks/latest/best-practices/identity-and-access-management.html).
 
 ## Docker Sandboxes
 
