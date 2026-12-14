@@ -272,7 +272,8 @@ configured marker prefix, the adapter's size limit, a re-read of the newest mess
 engine's own credential-pattern scan (token, key and assignment shapes). The harness's mask of
 the values of its secret-named settings and mounted credentials (`/agent/redact.py`, which
 `/agent/slack-post.sh` applies to every post of the agent) does not run on what a person composes
-on the dashboard.
+on the dashboard. A reply the agent asks the conversations spoke to stage
+(`/agent/charters/conversations/loop.sh --stage`) is masked by it before it is staged.
 
 **Demo mode:** when the write gate is `true` at *first* start, `comms-ui-start.sh` generates
 the demo channel at `reply_policy: staged` so the full offline
@@ -301,7 +302,7 @@ stage-without-send, click-to-deliver, and discard-is-terminal.
 the generated, migrated and user-edited `settings.json` cases with the compose form present or
 absent, the Reply -> Send flow and a thread reply from another user marking asks answered, and
 that the pinned Slack adapter's one send path is there for a bot token only, so the gate ships
-off and this page says so.
+off and this page says so. `test-conversations-stage.sh` proves the spoke's mask.
 
 ### Config management (same gate)
 
