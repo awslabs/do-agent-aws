@@ -311,8 +311,8 @@ instance: the SSM agent running (Amazon Linux and Ubuntu AMIs ship it) and an in
 **Set both of these in `.env.local`, or the tunnel does not work** (the defaults are in `.env`):
 
 ```bash
-export SSM_INSTANCE_ID=i-0123456789abcdef0   # the instance that runs the harness
-export SSM_REGION=us-east-1                  # the region of that instance
+export SSM_INSTANCE_ID=<instance-id>   # the id (i-...) of the instance that runs the harness
+export SSM_REGION=us-east-1            # the region of that instance
 ```
 
 An instance id exists in one region only. With the wrong region, or none set, the session fails with
@@ -332,10 +332,10 @@ The tunnel's port, on the instance and on your machine, is `PORT_EXTERNAL_HOME` 
 
 Then browse `http://localhost:8000`. The `*.localhost` UIs work through it as they do through an SSH tunnel.
 
-**The least-privilege policy for whoever opens the tunnel.** Attach this to the operator's own user or role (the
-account, region and instance below are examples): it allows a port-forwarding session to the one instance (to any of
-its ports: the document takes the port as a parameter), and the resume and end of the caller's own sessions - no shell
-session, no other document, no other instance.
+**The least-privilege policy for whoever opens the tunnel.** Attach this to the operator's own user or role, with
+`<region>`, `<account-id>` and `<instance-id>` replaced by the instance's: it allows a port-forwarding session to the
+one instance (to any of its ports: the document takes the port as a parameter), and the resume and end of the caller's
+own sessions - no shell session, no other document, no other instance.
 
 ```json
 {
@@ -346,7 +346,7 @@ session, no other document, no other instance.
       "Effect": "Allow",
       "Action": "ssm:StartSession",
       "Resource": [
-        "arn:aws:ec2:us-east-1:111122223333:instance/i-0123456789abcdef0",
+        "arn:aws:ec2:<region>:<account-id>:instance/<instance-id>",
         "arn:aws:ssm:*:*:document/AWS-StartPortForwardingSession"
       ],
       "Condition": {
@@ -361,7 +361,7 @@ session, no other document, no other instance.
         "ssm:ResumeSession",
         "ssmmessages:OpenDataChannel"
       ],
-      "Resource": "arn:aws:ssm:us-east-1:111122223333:session/*",
+      "Resource": "arn:aws:ssm:<region>:<account-id>:session/*",
       "Condition": {
         "StringEquals": { "ssm:resourceTag/aws:ssmmessages:session-id": "${aws:userid}" }
       }
@@ -402,7 +402,7 @@ SSM agent makes for the instance (the `ssmmessages` and `ec2messages` channels).
   while the SSM agent on the host still can.
 
 ```bash
-aws ec2 modify-instance-metadata-options --instance-id i-0123456789abcdef0 --http-tokens required --http-put-response-hop-limit 1
+aws ec2 modify-instance-metadata-options --instance-id <instance-id> --http-tokens required --http-put-response-hop-limit 1
 ```
 
 AWS's references: [sample IAM policies for Session Manager](https://docs.aws.amazon.com/systems-manager/latest/userguide/getting-started-restrict-access-quickstart.html),
