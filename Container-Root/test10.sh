@@ -174,7 +174,10 @@ const srv = http.createServer((req, res) => {
 		const out = o => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(o)); };
 		const path = url.pathname.replace(/^\/api/, "");
 		if (path === "/stub.seed") { messages.unshift({ ts: (Date.now() / 1000).toFixed(6), text: params.get("text") || "planted" }); return out({ ok: true }); }
-		if (path === "/auth.test") return out({ ok: true, user_id: "U0STUBBOT", team: "T0STUB", user: "stub-bot" });
+		// one workspace: users.info places every user in the token's (auth.test team_id), so the test container's
+		// SLACK_ALLOWED_USERS=anyone admits the planted sender, as slack-watch.sh's workspace check requires
+		if (path === "/auth.test") return out({ ok: true, user_id: "U0STUBBOT", team_id: "T0STUB", team: "T0STUB", user: "stub-bot" });
+		if (path === "/users.info") return out({ ok: true, user: { id: params.get("user"), team_id: "T0STUB" } });
 		if (path === "/conversations.history") {
 			const oldest = parseFloat(params.get("oldest") || "0");
 			return out({ ok: true, messages: messages.filter(m => parseFloat(m.ts) > oldest).map(m => ({ ts: m.ts, user: "U0STUBUSER", text: m.text })), has_more: false });

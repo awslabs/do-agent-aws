@@ -64,7 +64,11 @@
 #                                    An HTTP 429 or a transport failure (a timeout, a lost connection) does not
 #                                    count: a rate limit is the budget's and the Retry-After pause's business, and
 #                                    a timeout clears by itself - counting them would park healthy threads
-#   ${SLACK_DIR}/identity          - "user_id=<bot> team=<team>" from auth.test (the agent's own identity)
+#   ${SLACK_DIR}/identity          - "user_id=<bot> team_id=<workspace id> team=<workspace name> user=<bot name>" from
+#                                    auth.test (the agent's own identity and its workspace)
+#   ${SLACK_DIR}/user-teams        - with a * in SLACK_ALLOWED_USERS only: "<user> own|other <epoch> <workspace id>" per
+#                                    sender whose workspace users.info was asked for (below), reused for
+#                                    SLACK_USER_TEAM_TTL seconds, and only while the token's workspace is the one named
 #   ${SLACK_DIR}/scopes            - the x-oauth-scopes header of that auth.test response (the bot token's granted
 #                                    scopes, no secret): slack-chat.sh ack_new takes the reaction form only when it
 #                                    carries reactions:write (SLACK_CHAT_ACK=auto)
@@ -97,7 +101,16 @@
 #                          people who may instruct the agent. Empty (the shipped default) = NO person's message does
 #                          (fail-closed since 2026-11-22, H-4; until then empty admitted every person in SLACK_CHANNELS);
 #                          a * anywhere in the list, or the one word anyone as the whole value (the same), = every person
-#                          in SLACK_CHANNELS, knowingly - in a shared channel that includes members of other workspaces.
+#                          of the bot's own workspace in SLACK_CHANNELS, knowingly. The workspace is checked per sender:
+#                          users.info (the users:read scope of the app's manifest) must name the team_id auth.test gives for
+#                          the token, or list it among an Enterprise member's workspaces (enterprise_user.teams) - so in a
+#                          shared (Slack Connect) channel the members of other workspaces are left out, and so is a sender
+#                          users.info cannot place (user_not_found, missing_scope, ...: left out for this run, named on
+#                          stderr, asked again on their next message). A user ID the list names is admitted whatever its
+#                          workspace, with no lookup: name the people of another workspace who may drive the agent beside
+#                          the *. With no * no lookup is made. A users.info call that fails in transport, is rate limited or
+#                          answers no JSON ends the run like a failed history call (exit 1, nothing committed, the next run
+#                          asks again); a token whose auth.test gives no team_id admits no person by the * (fail-closed).
 #                          Any other word stops the watch (exit 1, naming the setting). Whatever it holds, a message from
 #                          another bot or app (bot_id, subtype bot_message) or with no user never reaches the inbox, and
 #                          the agent's own posts (identity) still do - the chat responder and the loop recognize and skip
@@ -106,7 +119,10 @@
 #                          allowlist=none|everyone|<n> (docs/manual/channels.md "Slack connectivity"; the doctor's slack
 #                          row says the same). A WARNING on stderr - the watch log of the responder and the loop - says
 #                          when the list's state decided a person's message in the run: the list empty and one left out
-#                          (nobody may instruct the agent yet), or a * and one taken (anyone in the channels may)
+#                          (nobody may instruct the agent yet), or a * and one taken or left out (anyone of this workspace
+#                          in the channels may; the people of other workspaces may not)
+#   SLACK_USER_TEAM_TTL  - seconds a sender's workspace, once users.info gave it, is reused from ${SLACK_DIR}/user-teams
+#                          before it is asked again (default 86400 = 1 day); only with a * in SLACK_ALLOWED_USERS
 
 SLACK_API_BASE=${SLACK_API_BASE:-https://slack.com/api}
 SLACK_DIR=${SLACK_DIR:-/wd/slack}
@@ -119,6 +135,7 @@ SLACK_REPLIES_WINDOW=${SLACK_REPLIES_WINDOW:-60}
 SLACK_THREAD_FAIL_SKIP=${SLACK_THREAD_FAIL_SKIP:-3}
 SLACK_THREAD_FAIL_BACKOFF=${SLACK_THREAD_FAIL_BACKOFF:-600}
 SLACK_ALLOWED_USERS=${SLACK_ALLOWED_USERS:-}
+SLACK_USER_TEAM_TTL=${SLACK_USER_TEAM_TTL:-86400}
 
 # Absolute path - may run detached without a login shell PATH (same pattern as loop.sh CLAUDE_BIN);
 # node is used to parse Slack JSON because the image ships node (for Claude Code) but not jq.
@@ -141,8 +158,8 @@ if [ -z "${NODE_BIN}" ]; then
 	exit 1
 fi
 
-# the word anyone, alone, is the * of .env's description (every person in SLACK_CHANNELS): made the * here, so the
-# summary below and PARSE_MESSAGES, which know the * only, admit as the word says
+# the word anyone, alone, is the * of .env's description (every person of this workspace in SLACK_CHANNELS): made the *
+# here, so the summary below, team_check and PARSE_MESSAGES, which know the * only, admit as the word says
 [ "${SLACK_ALLOWED_USERS}" == "anyone" ] && SLACK_ALLOWED_USERS='*'
 
 # the list's state, for the run's summary (allowlist=): none - empty, no person's message reaches the inbox; everyone - a *
@@ -169,10 +186,14 @@ for U in "${ALLOWED_WORDS[@]}"; do
 	if [ "${U}" == "anyone" ]; then
 		err "SLACK_ALLOWED_USERS: anyone stands alone, not beside user IDs (${SLACK_ALLOWED_USERS})"; exit 1
 	elif [ "${U}" != "*" ] && ! [[ "${U}" =~ ^[UW][A-Z0-9]{2,}$ ]]; then
-		err "SLACK_ALLOWED_USERS: '${U}' is not a Slack user ID (U... or W..., comma-separated), * (every person in SLACK_CHANNELS) or the word anyone"
+		err "SLACK_ALLOWED_USERS: '${U}' is not a Slack user ID (U... or W..., comma-separated), * (every person of this workspace in SLACK_CHANNELS) or the word anyone"
 		exit 1
 	fi
 done
+if ! [[ "${SLACK_USER_TEAM_TTL}" =~ ^[0-9]+$ ]]; then
+	err "SLACK_USER_TEAM_TTL: '${SLACK_USER_TEAM_TTL}' is not a number of seconds"
+	exit 1
+fi
 
 mkdir -p "${SLACK_DIR}"
 
@@ -198,9 +219,10 @@ fi
 #   THR\t<parent_ts>                 per thread parent discovered (reply_count>0 or a reply's thread_ts)
 #   TOP\t<ts>\t<user>                per admitted top-level message from a user with no thread yet
 # Admitted (H-2, H-4): the agent's own post (its user is SLACK_SELF_ID, the identity), or a person's message - a user, no
-# bot_id, no bot_message subtype - from a user named in SLACK_ALLOWED_USERS, or from any user when that list holds a *.
-# An empty list admits no person (fail-closed). Another bot's or app's message is never admitted: anyone in a watched
-# channel could otherwise have an integration speak to the agent
+# bot_id, no bot_message subtype - from a user named in SLACK_ALLOWED_USERS, or, when that list holds a *, from a user of
+# the bot's own workspace: one named in SLACK_OWN_USERS, the senders team_check found there for this response. An empty
+# list admits no person (fail-closed), and so does a * for a sender team_check did not place in the workspace. Another
+# bot's or app's message is never admitted: anyone in a watched channel could otherwise have an integration speak to the agent
 #   NEXT\t<cursor>                   when the response has another page
 PARSE_MESSAGES='
 let raw = "";
@@ -213,8 +235,9 @@ process.stdin.on("end", () => {
 	const self = process.env.SLACK_SELF_ID || "";
 	const allowed = (process.env.SLACK_ALLOWED_USERS || "").split(/[\s,]+/).filter(Boolean);
 	const everyone = allowed.includes("*");
+	const own = new Set((process.env.SLACK_OWN_USERS || "").split(/\s+/).filter(Boolean));
 	const person = m => !!m.user && !m.bot_id && m.subtype !== "bot_message";
-	const admitted = m => (!!self && m.user === self) || (person(m) && (everyone || allowed.includes(m.user)));
+	const admitted = m => (!!self && m.user === self) || (person(m) && (allowed.includes(m.user) || (everyone && own.has(m.user))));
 	for (const m of (r.messages || [])) {
 		if (!m.ts) continue;
 		const o = { ts: m.ts, channel: channel, user: m.user || m.bot_id || "", text: m.text || "" };
@@ -274,8 +297,93 @@ max_ts()
 	cut -f2 "$1" 2>/dev/null | sort -n | tail -1
 }
 
+# --- the workspace check of the * (team_check): who of a response's senders belongs to the bot's own workspace ---
+# TEAM_CANDIDATES - stdin: a conversations.history or .replies response; argv: [<parent ts> <cursor>] for a replies answer.
+# stdout: the senders the * would admit only through the check, one user ID a line, each once: a person's message (as
+# PARSE_MESSAGES' person), not the agent's own, from a user the list does not name; in a replies answer only the replies
+# NEW_REPLIES takes (not the parent, later than the cursor). A user field that is not a Slack user ID is not listed (never
+# looked up, never admitted by the *). An answer that is not ok lists nobody (PARSE_MESSAGES reports its error).
+TEAM_CANDIDATES='
+let raw = "";
+process.stdin.on("data", d => raw += d);
+process.stdin.on("end", () => {
+	let r;
+	try { r = JSON.parse(raw); } catch (e) { return; }
+	if (!r.ok) return;
+	const self = process.env.SLACK_SELF_ID || "";
+	const allowed = (process.env.SLACK_ALLOWED_USERS || "").split(/[\s,]+/).filter(Boolean);
+	const parent = process.argv[1] || "";
+	const cursor = Number(process.argv[2] || 0);
+	const out = new Set();
+	for (const m of (r.messages || [])) {
+		if (!m.ts || !m.user || m.bot_id || m.subtype === "bot_message") continue;
+		if (m.user === self || allowed.includes(m.user) || !/^[UW][A-Z0-9]{2,}$/.test(m.user)) continue;
+		if (parent && (m.ts === parent || !(Number(m.ts) > cursor))) continue;
+		out.add(m.user);
+	}
+	for (const u of out) console.log(u);
+});
+'
+# TEAM_OF_USER - stdin: a users.info response; env SLACK_OWN_TEAM: the bot's workspace (auth.test team_id). stdout: own -
+# the user's team_id is that workspace, or (an Enterprise member) enterprise_user.teams lists it; other - any other user
+# object; ERR <error> for an answer that is not ok (ERR unparseable-response: not JSON; ERR no-user-object: ok without one)
+TEAM_OF_USER='
+let raw = "";
+process.stdin.on("data", d => raw += d);
+process.stdin.on("end", () => {
+	let r;
+	try { r = JSON.parse(raw); } catch (e) { console.log("ERR unparseable-response"); return; }
+	if (!r.ok) { console.log("ERR " + String(r.error || "unknown-error").replace(/[^A-Za-z0-9_.-]/g, "_")); return; }
+	const u = r.user;
+	if (!u || typeof u !== "object") { console.log("ERR no-user-object"); return; }
+	const team = process.env.SLACK_OWN_TEAM || "";
+	const teams = u.enterprise_user && Array.isArray(u.enterprise_user.teams) ? u.enterprise_user.teams : [];
+	console.log(team && (u.team_id === team || teams.includes(team)) ? "own" : "other");
+});
+'
+
+# team_check <response> [<parent ts> <cursor>] - sets OWN_USERS to the senders of <response> that the * admits: those of
+# TEAM_CANDIDATES that belong to the bot's workspace, from the run's map USER_TEAM (loaded from ${USER_TEAMS_FILE}) or
+# asked with users.info, each answer own|other kept in the map and appended to the file at once (a run that ends later
+# does not ask again). Only with a * in the list and the workspace known (OWN_TEAM); otherwise OWN_USERS stays empty, so
+# the * admits nobody. An answer that is not ok, other than ratelimited, leaves that sender out for this run (USER_TEAM
+# unknown, not written; TEAM_ERRORS counts it by error for the WARNING). Returns 1 - the caller ends the run, nothing
+# committed - when users.info fails in transport, is rate limited or answers no JSON.
+team_check()
+{
+	OWN_USERS=""
+	[ "${ALLOWLIST_STATE}" = "everyone" ] && [ -n "${OWN_TEAM}" ] || return 0
+	local U ANS VERDICT
+	for U in $(printf '%s\n' "$1" | SLACK_SELF_ID="${SELF_ID}" SLACK_ALLOWED_USERS="${SLACK_ALLOWED_USERS}" "${NODE_BIN}" -e "${TEAM_CANDIDATES}" "${@:2}"); do
+		if [ -z "${USER_TEAM[${U}]}" ]; then
+			ANS=$(api_get users.info "user=${U}") || return 1
+			VERDICT=$(printf '%s\n' "${ANS}" | SLACK_OWN_TEAM="${OWN_TEAM}" "${NODE_BIN}" -e "${TEAM_OF_USER}")
+			case "${VERDICT}" in
+			own | other)
+				USER_TEAM[${U}]=${VERDICT}
+				USER_TEAM_AT[${U}]=${NOW}
+				echo "${U} ${VERDICT} ${NOW} ${OWN_TEAM}" >> "${USER_TEAMS_FILE}"
+				;;
+			"ERR ratelimited" | "ERR unparseable-response")
+				err "users.info for ${U} failed (${VERDICT#ERR }): the sender's workspace is not known, so nothing of this run is committed - the next run asks again"
+				return 1
+				;;
+			*)
+				USER_TEAM[${U}]=unknown
+				VERDICT=${VERDICT#ERR }
+				TEAM_ERRORS[${VERDICT:-unknown-error}]=$(( ${TEAM_ERRORS[${VERDICT:-unknown-error}]:-0} + 1 ))
+				;;
+			esac
+		fi
+		[ "${USER_TEAM[${U}]}" = "own" ] && OWN_USERS="${OWN_USERS} ${U}"
+	done
+	return 0
+}
+
 # Authenticate loud and record the bot's own identity (the loop uses it to recognize the
-# agent's own posts in the inbox). A bad or revoked token fails the whole run here.
+# agent's own posts in the inbox) and its workspace (team_id: the * of SLACK_ALLOWED_USERS admits the people of this
+# workspace only, team_check below). A bad or revoked token fails the whole run here.
+# stdout of the parse: OK\t<team_id, or empty when auth.test gave none that is an id>\t<the identity line>, or ERR\t<error>
 AUTH=$(api_get auth.test) || exit 1
 AUTH_LINE=$(echo "${AUTH}" | "${NODE_BIN}" -e '
 let raw = "";
@@ -284,7 +392,9 @@ process.stdin.on("end", () => {
 	let r;
 	try { r = JSON.parse(raw); } catch (e) { console.log("ERR\tunparseable-response"); return; }
 	if (!r.ok) { console.log("ERR\t" + (r.error || "unknown-error")); return; }
-	console.log("OK\tuser_id=" + (r.user_id || "") + " team=" + (r.team || "") + " user=" + (r.user || ""));
+	const flat = v => String(v || "").replace(/\s+/g, " ");
+	const team = /^[A-Z0-9]+$/.test(String(r.team_id || "")) ? r.team_id : "";
+	console.log("OK\t" + team + "\tuser_id=" + flat(r.user_id) + " team_id=" + team + " team=" + flat(r.team) + " user=" + flat(r.user));
 });
 ')
 case "${AUTH_LINE}" in
@@ -293,7 +403,8 @@ ERR*)
 	exit 1
 	;;
 OK*)
-	echo "${AUTH_LINE}" | cut -f2- > "${SLACK_DIR}/identity"
+	echo "${AUTH_LINE}" | cut -f3- > "${SLACK_DIR}/identity"
+	OWN_TEAM=$(echo "${AUTH_LINE}" | cut -f2)
 	;;
 *)
 	err "unexpected auth.test parse result: ${AUTH_LINE}"
@@ -304,6 +415,22 @@ esac
 NOW=$(date +%s)
 TOTAL_NEW=0
 TOTAL_REPLIES=0
+
+# --- the workspace check's map (team_check): with a * in the list, the senders already placed, from ${USER_TEAMS_FILE} -
+# a line of another workspace (the token changed), malformed or older than SLACK_USER_TEAM_TTL is not read ---
+USER_TEAMS_FILE=${SLACK_DIR}/user-teams
+declare -A USER_TEAM=()
+declare -A USER_TEAM_AT=()
+declare -A TEAM_ERRORS=()
+OWN_USERS=""
+if [ "${ALLOWLIST_STATE}" = "everyone" ] && [ -n "${OWN_TEAM}" ] && [ -f "${USER_TEAMS_FILE}" ]; then
+	while read -r C_U C_V C_AT C_TEAM; do
+		[[ "${C_U}" =~ ^[UW][A-Z0-9]{2,}$ ]] && [[ "${C_V}" =~ ^(own|other)$ ]] && [[ "${C_AT}" =~ ^[0-9]+$ ]] || continue
+		[ "${C_TEAM}" = "${OWN_TEAM}" ] && [ $(( NOW - C_AT )) -lt "${SLACK_USER_TEAM_TTL}" ] || continue
+		USER_TEAM[${C_U}]=${C_V}
+		USER_TEAM_AT[${C_U}]=${C_AT}
+	done < "${USER_TEAMS_FILE}"
+fi
 
 # --- the conversations.replies budget (see the header): the ledger pruned to the window, what is left ---
 LEDGER=${SLACK_DIR}/replies-calls
@@ -389,7 +516,8 @@ for CHANNEL in $(echo "${SLACK_CHANNELS}" | tr ',' ' '); do
 		PAGE_ARGS=("channel=${CHANNEL}" "oldest=${CURSOR}" "limit=200")
 		[ -n "${PAGE_CURSOR}" ] && PAGE_ARGS+=("cursor=${PAGE_CURSOR}")
 		RESP=$(api_get conversations.history "${PAGE_ARGS[@]}") || { rm -f "${NEW_PARENTS:?}"; cleanup_run; exit 1; }
-		PARSED=$(echo "${RESP}" | SLACK_SELF_ID="${SELF_ID}" SLACK_ALLOWED_USERS="${SLACK_ALLOWED_USERS}" "${NODE_BIN}" -e "${PARSE_MESSAGES}" "${CHANNEL}")
+		team_check "${RESP}" || { rm -f "${NEW_PARENTS:?}"; cleanup_run; exit 1; }
+		PARSED=$(echo "${RESP}" | SLACK_SELF_ID="${SELF_ID}" SLACK_ALLOWED_USERS="${SLACK_ALLOWED_USERS}" SLACK_OWN_USERS="${OWN_USERS}" "${NODE_BIN}" -e "${PARSE_MESSAGES}" "${CHANNEL}")
 		E=$(echo "${PARSED}" | grep "^ERR" | head -1 | cut -f2)
 		if [ -n "${E}" ]; then
 			err "conversations.history failed for channel ${CHANNEL}: ${E}"
@@ -519,7 +647,9 @@ while read -r C_POLLED CHANNEL KIND TS EXTRA; do
 	# a transport failure (api_get returns 1) ends the run but is not counted against the thread
 	RESP=$(api_get conversations.replies "channel=${CHANNEL}" "ts=${TS}" "oldest=${OLDEST}" "limit=200") \
 		|| { rm -f "${REPL_MSGS:?}"; cleanup_run; exit 1; }
-	PARSED=$(echo "${RESP}" | SLACK_SELF_ID="${SELF_ID}" SLACK_ALLOWED_USERS="${SLACK_ALLOWED_USERS}" "${NODE_BIN}" -e "${PARSE_MESSAGES}" "${CHANNEL}")
+	# the workspace check of the replies NEW_REPLIES takes below (a rate-limited users.info is not the thread's fault)
+	team_check "${RESP}" "${TS}" "${OLDEST}" || { rm -f "${REPL_MSGS:?}"; cleanup_run; exit 1; }
+	PARSED=$(echo "${RESP}" | SLACK_SELF_ID="${SELF_ID}" SLACK_ALLOWED_USERS="${SLACK_ALLOWED_USERS}" SLACK_OWN_USERS="${OWN_USERS}" "${NODE_BIN}" -e "${PARSE_MESSAGES}" "${CHANNEL}")
 	E=$(echo "${PARSED}" | grep "^ERR" | head -1 | cut -f2)
 	if [ -n "${E}" ]; then
 		if [ "${E}" = "thread_not_found" ]; then
@@ -644,15 +774,31 @@ done
 flock -u 8
 cleanup_run
 
+# the workspace check's file, rewritten from the run's map when it holds lines the map does not (expired, of another
+# workspace, malformed, an answer appended twice): one line a sender placed, the newest answer
+if [ "${ALLOWLIST_STATE}" = "everyone" ] && [ -n "${OWN_TEAM}" ] && [ -f "${USER_TEAMS_FILE}" ] \
+	&& [ "$(count_lines "${USER_TEAMS_FILE}")" != "${#USER_TEAM_AT[@]}" ]; then
+	for U in "${!USER_TEAM_AT[@]}"; do
+		echo "${U} ${USER_TEAM[${U}]} ${USER_TEAM_AT[${U}]} ${OWN_TEAM}"
+	done | sort > "${USER_TEAMS_FILE:?}.tmp" && mv "${USER_TEAMS_FILE:?}.tmp" "${USER_TEAMS_FILE:?}"
+fi
+
 # the list's state, said on stderr (the watch log of the responder and the loop) when it decided a person's message in
 # this run: the list empty and a person's message left out - nobody may instruct the agent until the list names them;
-# a * (or anyone) and a person's message taken - every person in the channels may. Nothing else, so a quiet channel
-# does not fill the log; who is admitted is PARSE_MESSAGES' alone
+# a * (or anyone) and a person's message taken or left out - every person of this workspace in the channels may, the
+# people of other workspaces may not (and when no sender's workspace could be checked, that the * admitted nobody).
+# Nothing else, so a quiet channel does not fill the log; who is admitted is PARSE_MESSAGES' alone. Then, per error, the
+# senders users.info could not place in this run
 if [ "${ALLOWLIST_STATE}" = "none" ] && [ "${PEOPLE_LEFT_OUT:-0}" -gt 0 ]; then
-	echo "WARNING: SLACK_ALLOWED_USERS is empty, so no person's message reaches the agent (${PEOPLE_LEFT_OUT} left out in this run) - set the Slack user IDs of the people who may drive it in .env.local, or * (the same as anyone) to admit every person in SLACK_CHANNELS knowingly (docs/manual/channels.md \"Slack connectivity\")" >&2
-elif [ "${ALLOWLIST_STATE}" = "everyone" ] && [ "${PEOPLE_TAKEN:-0}" -gt 0 ]; then
-	echo "WARNING: SLACK_ALLOWED_USERS holds * (or is anyone), so every person in SLACK_CHANNELS may instruct the agent; in a shared channel that includes members of other workspaces (${PEOPLE_TAKEN} message(s) of people taken in this run) - unless that is meant, set the Slack user IDs of the people who may drive it in .env.local (docs/manual/channels.md \"Slack connectivity\")" >&2
+	echo "WARNING: SLACK_ALLOWED_USERS is empty, so no person's message reaches the agent (${PEOPLE_LEFT_OUT} left out in this run) - set the Slack user IDs of the people who may drive it in .env.local, or * (the same as anyone) to admit every person of this workspace in SLACK_CHANNELS knowingly (docs/manual/channels.md \"Slack connectivity\")" >&2
+elif [ "${ALLOWLIST_STATE}" = "everyone" ] && [ -z "${OWN_TEAM}" ] && [ "${PEOPLE_LEFT_OUT:-0}" -gt 0 ]; then
+	echo "WARNING: SLACK_ALLOWED_USERS holds * (or is anyone), but auth.test gave no team_id for the token, so no sender's workspace can be checked and the * admits nobody (${PEOPLE_LEFT_OUT} message(s) of people left out in this run; the user IDs the list names are still admitted) (docs/manual/channels.md \"Slack connectivity\")" >&2
+elif [ "${ALLOWLIST_STATE}" = "everyone" ] && [ $(( ${PEOPLE_TAKEN:-0} + ${PEOPLE_LEFT_OUT:-0} )) -gt 0 ]; then
+	echo "WARNING: SLACK_ALLOWED_USERS holds * (or is anyone), so every person of this workspace (${OWN_TEAM}) in SLACK_CHANNELS may instruct the agent (${PEOPLE_TAKEN:-0} message(s) of people taken in this run; ${PEOPLE_LEFT_OUT:-0} of people of other workspaces, or not placed in this one, left out) - to admit a person of another workspace, name their user ID beside the *; unless every person of this workspace is meant, set only the user IDs of the people who may drive it in .env.local (docs/manual/channels.md \"Slack connectivity\")" >&2
 fi
+for E in "${!TEAM_ERRORS[@]}"; do
+	echo "WARNING: users.info answered ${E} for ${TEAM_ERRORS[${E}]} sender(s) in this run, so their workspace is not known and the * did not admit their messages (asked again on their next message)" >&2
+done
 
 SUMMARY="$(date -u +%Y-%m-%dT%H:%M:%SZ) new=${TOTAL_NEW} replies=${TOTAL_REPLIES} deferred=${DEFERRED} left_out=${TOTAL_LEFT_OUT:-0} allowlist=${ALLOWLIST_STATE} inbox=$(count_lines "${INBOX}")"
 echo "${SUMMARY}" > "${SLACK_DIR}/last-watch"
