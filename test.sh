@@ -86,7 +86,7 @@ fi
 ./test-tunnel.sh || exit 1
 # tools/backtests/run_backtests.py, with docker and curl stubbed: a transcript name the container chooses reaches docker
 # as one word and never a shell on this host
-python3 -I tools/backtests/test_run_backtests.py || exit 1
+./test-backtests.sh || exit 1
 # Host-side check of the kanban board's server image (docs/manual/boards.md "Kanban board"): its static bundle must be the
 # restored board, not vibe-kanban's sunset page; the image is ./build.sh's, so no container needs to be running
 if [ "${UI_VIBE_KANBAN}" == "true" ]; then
