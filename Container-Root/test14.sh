@@ -15,7 +15,9 @@
 #
 # Properties proven (each check FAILS if the property is removed):
 #   1. all scripts involved parse (bash -n)
-#   2. .env contract: UI_TMUX_AGENT=true is the default; TMUX_AGENT_SRC, when set by value, is a
+#   2. .env contract: UI_TMUX_AGENT=true is the default; TMUX_AGENT_SRC ships EMPTY, so the reviewed
+#      copy vendored in the image is served and nothing is fetched or built at start (a default that
+#      names a source is refused - PLANTED CONTROL); TMUX_AGENT_SRC, when set by value, is a
 #      credential-free https URL (a token URL is refused - PLANTED CONTROL) and reaches the container
 #      as a bare -e; TMUX_AGENT_REF and
 #      TMUX_AGENT_INSTALL_DIR are declared and passed by value; the default PORT_MAP is still
@@ -143,6 +145,14 @@ if [ -n "${ENV_FILE}" ]; then
 		grep -qE '^export TMUX_AGENT_SRC=(https://[^@[:space:]]+|\$\{TMUX_AGENT_SRC:-\})$' "${ENV_FILE}" \
 			|| fail ".env sets TMUX_AGENT_SRC to something other than a credential-free https URL (a token must never land in this file)"
 	fi
+	# the shipped default is empty: the vendored build (/opt/tmux-agent, reviewed and CVE-scanned with the image) is
+	# served, and no start fetches a repository or runs npm ci unless the operator sets a source in .env.local
+	SRC_DEFAULT_RE='^export TMUX_AGENT_SRC=\$\{TMUX_AGENT_SRC:-\}$'
+	grep -qE "${SRC_DEFAULT_RE}" "${ENV_FILE}" \
+		|| fail ".env's TMUX_AGENT_SRC default is not empty (export TMUX_AGENT_SRC=\${TMUX_AGENT_SRC:-}): a default source makes every first start fetch and build the dashboard in place of the vendored copy"
+	# planted control: a default that names the upstream repository is refused
+	printf '%s\n' 'export TMUX_AGENT_SRC=${TMUX_AGENT_SRC:-"https://github.com/dmvevents/tmux-agent-public.git"}' > "${D}/env-planted-default"
+	grep -qE "${SRC_DEFAULT_RE}" "${D}/env-planted-default" && fail ".env contract accepted a default source for TMUX_AGENT_SRC (planted control)"
 	# planted control: the same rule must refuse a token URL
 	printf 'export TMUX_AGENT_SRC=https://token@example.invalid/repo.git\n' > "${D}/env-planted-token"
 	grep -qE '^export TMUX_AGENT_SRC=https://[^@[:space:]]+$' "${D}/env-planted-token" && fail ".env contract accepted a token URL for TMUX_AGENT_SRC (planted control)"
