@@ -478,11 +478,14 @@ installs into the agent's home work. Claude Code updates come with the image too
 * **What the host runs is read-only inside.** `./run.sh` mounts the checkout at `/do-agent-aws`, the host's `~/.aws` and
   `~/.kube` READ-ONLY (`.env` `VOL_MAP`): every host script sources the checkout's `.env` and `.env.local`, `~/.aws/config`
   may name a `credential_process` command and a kubeconfig an `exec` plugin, so a container that could write them could
-  run code as you on the host. The container writes `/wd` (the checkout's `wd/`), its own state and, when the host has
-  them, the two token caches the AWS CLI and the SDKs refresh in place (`~/.aws/sso/cache`, `~/.aws/cli/cache`: data the
-  host reads, never runs), so an SSO session still refreshes from inside. kubectl runs without its discovery cache there.
-  Change a kubeconfig or an AWS profile on the host (the setup doctor gives the host line). `test-mounts.sh` (run by
-  `test.sh`) proves it with real docker.
+  run code as you on the host. The container writes `/wd` (the checkout's `wd/`) and its own state; the two token caches
+  the AWS CLI and the SDKs refresh in place (`~/.aws/sso/cache`, `~/.aws/cli/cache`) are read-only with the rest of
+  `~/.aws`, so an expired SSO token is renewed on the host (`aws sso login` there). kubectl runs without its discovery
+  cache there. Change a kubeconfig or an AWS profile on the host (the setup doctor gives the host line).
+  `test-mounts.sh` (run by `test.sh`) proves it with real docker. `MOUNT_CHECKOUT_RW=true` (the checkout; docker,
+  compose and swarm targets) and `MOUNT_CREDENTIALS_RW=true` (`~/.aws` and `~/.kube`; docker target) in `.env.local`
+  mount them read-write again: an operator opt-in that lets a command in the container make the host run code as you,
+  so `./run.sh` prints a WARNING at every start while one is on (SECURITY.md "Security model").
 * **Changing the harness itself** (self-improvement) goes through a clone and a review: the agent clones the read-only
   checkout into the workspace, commits on a branch there, and you review and merge on the host:
   ```
