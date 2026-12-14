@@ -20,7 +20,8 @@ messages appearing in the dashboard on day one is correct.
 A Slack **bot token** (`xoxb-...`) with the history read scopes, exactly as
 [docs/slack/README.md](../slack/README.md) section 1 creates one (section 2 there covers
 organization-managed/corporate workspaces; its read-only user-token caveats apply here
-unchanged). `chat:write` is never needed for this adapter. The bot must be a member of every
+unchanged). Watching needs the read scopes only; `chat:write` is needed only to post from the
+comms UI with the write gate on ("Honest limits" below). The bot must be a member of every
 public/private channel it polls (`/invite @<your-app-name>`), and you need the **channel IDs**
 (`C...`), never names.
 

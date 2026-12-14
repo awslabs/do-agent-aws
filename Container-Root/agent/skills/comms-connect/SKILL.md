@@ -20,7 +20,7 @@ This harness reaches Slack and Telegram in three separate ways. Find out which o
 |---|---|---|---|
 | **Agent Slack** (`/agent/slack-watch.sh`, `slack-chat.sh`, `slack-post.sh`) | the agent reads the channels in `SLACK_CHANNELS`, answers a question asked there, takes a goal from a thread | a Slack app's **bot** token (`xoxb-`) in `SLACK_BOT_TOKEN` | only with the `chat:write` scope and the post gate on, and only into `SLACK_CHANNELS` |
 | **Conversations spoke** (tmux session `conversations`) | triages those channels and **stages** `[AGENT]` replies for a human to send | the same bot token and channels | never - it stages only |
-| **Comms dashboard watchers** (the Conversations tile, `/opt/comms`) | lists Slack channels and a Telegram chat on one page | the variable *names* in `COMMS_ENV_NAMES`, the values in the host shell | only when a person clicks Send on a staged draft (Slack, bot token); the other live adapters have no send path |
+| **Comms dashboard watchers** (the Conversations tile, `/opt/comms`) | lists Slack channels and a Telegram chat on one page | the variable *names* in `COMMS_ENV_NAMES`, the values in the host shell | only with `COMMS_UI_WRITE_ENABLED=true` (shipped `false`), when a person clicks Send on a staged draft (Slack, bot token with `chat:write`); the other live adapters have no send path |
 
 Telegram push notifications to a phone from Claude Code itself (session ended, needs input) are a fourth thing,
 outside the harness - see "Telegram notifications" at the end.
