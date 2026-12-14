@@ -32,8 +32,9 @@
 #   --priority high|low      writes the marker into the NEW goal's line. The chat responder passes it when the person
 #                            says "high priority", "first", "urgent", "ASAP", "top priority" (high) or "can wait",
 #                            "low priority" (low). high also touches the loop's WAKE flag ${AUTONOMY_LOOP_DIR}/WAKE, so
-#                            a sleeping loop starts its next cycle within seconds ("Run next fire"); a STOPPED loop is
-#                            restarted by goal-watch.sh as before. normal is accepted and writes no marker.
+#                            a sleeping loop starts its next cycle within seconds ("Run next fire"); a loop that STOPPED
+#                            itself is restarted by goal-watch.sh as before, while its autostart gate is on (a STOP an
+#                            operator wrote stays). normal is accepted and writes no marker.
 #   --set-priority <id> <l>  changes the marker of ONE existing goal in place - the only in-place edit this script ever
 #                            makes, done by supervisor-plan.py --set-priority under the goals lock
 #                            ${AUTONOMY_LOOP_GOALS}.lock with a re-read before and a read-back after the write; normal
@@ -173,8 +174,9 @@ one-line progress note, and stops. Mark an item done by changing its \`- [ ]\` t
 leave the line in place. A goal is an outcome with a DONE condition that can be checked - a file
 or command result that is missing if the work was not done - not an activity.
 
-When every item below is checked, create the stop flag ${AUTONOMY_LOOP_DIR}/STOP and end; the
-loop halts, and /agent/loop-start.sh starts it again when new goals arrive through chat.
+When every item below is checked, create the stop flag ${AUTONOMY_LOOP_DIR}/STOP with the one line
+step 4 of the fire's prompt gives, and end; the loop halts, and the goal watcher starts it again
+when new goals arrive through chat (/agent/loop-start.sh starts it by hand).
 
 ${HEADING}
 

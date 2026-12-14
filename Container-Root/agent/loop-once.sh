@@ -286,7 +286,8 @@ FIRE=$(( $(completed_fires) + 1 ))
 FIRE_OUT=${AUTONOMY_LOOP_DIR}/fires/fire-${FIRE}.out
 BEGIN="FIRE ${FIRE} BEGIN (once) goals=${GOALS_SRC}"
 DEFAULT_NOTE=""
-STOP_STEP="If every goal is already complete, create the file ${STOP_FLAG} to halt the loop."
+# the line is the one /agent/goal-watch.sh takes for the loop's own stop (see loop.sh; kept in sync)
+STOP_STEP="If every goal is already complete, create the file ${STOP_FLAG} to halt the loop, holding exactly this one line: fire ${FIRE} all goals done"
 # How a goal is marked done - the two forms /agent/kanban-sync.py reads (docs/manual/boards.md "Kanban board"); the default
 # goals file is a standing goal that is never edited, so its fires get no such step
 MARK_STEP=" When a goal's DONE condition holds, mark it done in the goals file: \`- [x]\`, or \`[x]\` in its \`## Goal\` heading."

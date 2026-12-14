@@ -115,8 +115,9 @@ else
 fi
 
 # Goal watcher - always running (GOAL_WATCH=false keeps it off): every GOAL_WATCH_INTERVAL seconds (default 120)
-# it checks the goals file and, when a new unchecked goal appears while the loop is stopped, runs
-# /agent/loop-start.sh. Single instance via its own flock; log /wd/loop/goal-watch.log. See /agent/goal-watch.sh.
+# it checks the goals file and, when an unchecked goal is open while the loop is stopped - the loop stopped itself, or
+# is not running - runs /agent/loop-start.sh, only while the loop autostart gate above is on; a STOP an operator wrote
+# stays. Single instance via its own flock; log /wd/loop/goal-watch.log. See /agent/goal-watch.sh.
 if [ "${GOAL_WATCH:-true}" != "false" ] && [ -f /agent/goal-watch.sh ]; then
 	echo "Starting goal watcher via /agent/goal-watch.sh (interval ${GOAL_WATCH_INTERVAL:-120}s)"
 	# Run through bash so the watcher starts even if the file lost its execute bit in the image.

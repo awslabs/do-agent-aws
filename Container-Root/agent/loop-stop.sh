@@ -22,7 +22,8 @@ if [ ! -d "${AUTONOMY_LOOP_DIR}" ]; then
 fi
 
 # The flag names its writer: "operator loop-stop.sh <utc>" is a deliberate Pause, which the goal watcher
-# (/agent/goal-watch.sh) leaves alone; a STOP the loop wrote itself on 0 open goals (or an empty one) is not.
+# (/agent/goal-watch.sh) leaves alone, as it leaves an empty STOP or one with any other text; only a STOP the loop wrote
+# itself ("loop no-open-goal <utc>", or a fire's "fire <n> all goals done") is restarted when a new goal appears.
 printf '%s\n' "operator loop-stop.sh $(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${STOP_FLAG}" 2>/dev/null || touch "${STOP_FLAG}"
 echo "Stop flag created: ${STOP_FLAG}"
 

@@ -20,7 +20,8 @@ the goals file every `AUTONOMY_LOOP_INTERVAL` seconds. Each fire appends an outc
 saves its transcript under `/wd/loop/fires/`, and updates the one-line machine-readable `/wd/loop/loop.state` so
 an outside probe can tell whether the loop is firing, sleeping, idle, or stopped. The loop holds a
 single-instance lock, wraps every fire in an `AUTONOMY_LOOP_FIRE_TIMEOUT` timeout, and halts cleanly when the
-stop flag `/wd/loop/STOP` is created - the agent creates the flag itself when all goals are complete.
+stop flag `/wd/loop/STOP` is created - the agent creates the flag itself when all goals are complete, holding the one
+line `fire <n> all goals done` its prompt gives it.
 
 **The goal form, and how to add one.** A goal is one line the loop and the Goals board read: a checkbox item
 `- [ ] <goal, with the condition that shows it is done>`, or a `## Goal N - <short name>` section whose body states the
@@ -76,6 +77,17 @@ running container, e.g. `docker exec do-agent-aws /agent/loop-stop.sh`. Because 
 state live on the `/wd` volume, they survive `./stop.sh` / `./run.sh` and fire numbering resumes where it left
 off. With `AUTONOMY_LOOP=false`, or at `auto` with no Slack configured, the loop does not start and the container
 runs without it; `docker exec do-agent-aws /agent/slack-gates.sh` prints the decision and its reason.
+
+**The goal watcher.** `/agent/goal-watch.sh`, started with the container (`GOAL_WATCH=false` turns it off), checks the
+goals file every `GOAL_WATCH_INTERVAL` seconds (120) and runs `/agent/loop-start.sh` when a goal is open while the loop
+is stopped - but only when the loop stopped itself and its autostart gate is on. The loop stopped itself when `STOP`
+holds its own first line: `fire <n> all goals done` (a serial fire, as its prompt says) or `loop no-open-goal <utc>`
+(the loop in supervisor mode), or when no loop runs and there is no `STOP`. A `STOP` you wrote stays: the
+`operator loop-stop.sh <utc>` of `loop-stop.sh` and the Pause loop button, an empty file (`touch /wd/loop/STOP`) and
+any other text; Run next fire or `loop-start.sh` resumes the loop. A fire that wrote another line than the one asked
+for also leaves the loop stopped. With the gate off (`AUTONOMY_LOOP=false`, or `auto` with no Slack configured) the
+watcher starts nothing and logs it once per new goal, as the home page's Start here strip says (the goal waits);
+`loop-start.sh` still starts the loop by hand. Its log is `/wd/loop/goal-watch.log`.
 In the browser the `Agent loop` tile shows the same state with every fire, its transcript and the goals (see "Agent
 loop page"), and the tmux-agent dashboard's tree has the loop and its fire in flight under the operator (see "tmux-agent
 dashboard").
@@ -210,7 +222,7 @@ chat). The post in the goal's thread that announces a parking is not implemented
 `WOULD FIRE <N> group=<id> goals=... hashes=...` per worker (serial mode: `WOULD FIRE <N> mode=serial goals=<file>`), the
 planner's dispatch over the live goals file - with no claude call, no Slack watch, no bus read, no board call and no
 `STOP` or `WAKE` change, then exits with the state `STOPPED reason=dry-run`; set it back to `false` afterwards, since the
-goal watcher starts the loop again on the next new goal. The cycle's files are under `/wd/loop/supervisor/`: `cycle` (the
+goal watcher starts the loop again on the next new goal (while the autostart gate is on). The cycle's files are under `/wd/loop/supervisor/`: `cycle` (the
 counter), `plan-<cycle>.json` and `.txt` (the planner's plan), `dispatch-<cycle>.tsv`, one `worker-<cycle>-<group>.txt`
 per dispatched worker (its YOUR GOALS section), `strikes.tsv` and `parked`; plans, dispatches and worker files older than
 two days are removed at the next cycle. `loop.log` names the mode and its settings at start (`LOOP MODE supervisor
