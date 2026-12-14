@@ -16,9 +16,10 @@
 #      which the stub answers as present, so nothing is pulled. PLANTED CONTROL: a copy of build.sh that builds the
 #      agent image twice fails the same count
 #   5. .env with a HOME that has neither ~/.aws nor ~/.kube -> VOL_MAP and TEST_VOL_MAP mount neither; with both
-#      present -> both maps mount both READ-ONLY (the host runs what they say: credential_process, exec plugins), VOL_MAP
-#      adds the token caches ~/.aws/sso/cache and ~/.aws/cli/cache read-write when the host has them and TEST_VOL_MAP
-#      never; the checkout is read-only in both maps, /wd writable in VOL_MAP
+#      present -> both maps mount both READ-ONLY (the host runs what they say: credential_process, exec plugins), and
+#      neither map mounts the token caches ~/.aws/sso/cache and ~/.aws/cli/cache on their own (the planted HOME has
+#      both), so they are read-only with the rest of ~/.aws; the checkout is read-only in both maps, and /wd is the one
+#      mount of VOL_MAP that is not read-only
 #   5b. the container's own kubeconfig: with no ~/.kube on the host, the agent-state mounts keep /home/agent/.kube under
 #      wd/agent-state/.kube (it survives ./stop.sh && ./run.sh); with ~/.kube present they do not, so /home/agent/.kube has
 #      exactly one mount, the host's (two at one path would stop docker run). The compose template binds every one of
@@ -165,25 +166,24 @@ TM=$(HOME="$(pwd)/${D}/fullhome" bash -c 'source .env > /dev/null 2>&1; echo "${
 echo "${VM} " | grep -qF -- "-v $(pwd)/${D}/fullhome/.aws:/home/agent/.aws:ro " || fail "5: VOL_MAP does not mount ~/.aws read-only when present: ${VM}"
 echo "${VM} " | grep -qF -- "-v $(pwd)/${D}/fullhome/.kube:/home/agent/.kube:ro " || fail "5: VOL_MAP does not mount ~/.kube read-only when present: ${VM}"
 for C in sso/cache cli/cache; do
-	echo "${VM} " | grep -qF -- "-v $(pwd)/${D}/fullhome/.aws/${C}:/home/agent/.aws/${C} " || fail "5: VOL_MAP does not mount ~/.aws/${C} read-write when present: ${VM}"
+	echo "${VM}" | grep -qF -- "/.aws/${C}" && fail "5: VOL_MAP mounts the token cache ~/.aws/${C} on its own (it must be read-only with ~/.aws): ${VM}"
 	echo "${TM}" | grep -qF -- "/.aws/${C}" && fail "5: TEST_VOL_MAP mounts the token cache ~/.aws/${C}: ${TM}"
 done
 echo "${TM} " | grep -qF -- "/fullhome/.aws:/home/agent/.aws:ro " || fail "5: TEST_VOL_MAP does not mount ~/.aws read-only when present: ${TM}"
 echo "${TM} " | grep -qF -- "/fullhome/.kube:/home/agent/.kube:ro " || fail "5: TEST_VOL_MAP does not mount ~/.kube read-only when present: ${TM}"
-# every mount of VOL_MAP is read-only but /wd and the two token caches: the checkout above all (every host script sources
-# its .env and .env.local)
-python3 -I - "${VM}" << 'PY2' || fail "5: VOL_MAP mounts something writable beyond /wd and the token caches: ${VM}"
+# every mount of VOL_MAP is read-only but /wd: the checkout above all (every host script sources its .env and .env.local)
+python3 -I - "${VM}" << 'PY2' || fail "5: VOL_MAP mounts something writable beyond /wd: ${VM}"
 import sys
 words, rw = sys.argv[1].split(), []
 for i, w in enumerate(words):
     if w == "-v" and i + 1 < len(words):
         parts = words[i + 1].split(":")
         dst, opts = parts[1], parts[2:] if len(parts) > 2 else []
-        if "ro" not in opts and dst not in ("/wd", "/home/agent/.aws/sso/cache", "/home/agent/.aws/cli/cache"):
+        if "ro" not in opts and dst != "/wd":
             rw.append(words[i + 1])
 sys.exit(1 if rw or "/do-agent-aws:ro" not in sys.argv[1] else 0)
 PY2
-echo "ok 5 - ~/.aws and ~/.kube: mounted only when present, read-only in both maps; the token caches writable for the harness only; the checkout read-only, /wd writable"
+echo "ok 5 - ~/.aws and ~/.kube: mounted only when present, read-only in both maps, the token caches with ~/.aws (no mount of their own); the checkout read-only, /wd writable"
 
 # --- 5b. the container's own kubeconfig is agent state when the host has none ---
 SM=$(HOME="$(pwd)/${D}/emptyhome" bash -c 'source .env > /dev/null 2>&1; echo "${AGENT_STATE_VOL_MAP}"')
