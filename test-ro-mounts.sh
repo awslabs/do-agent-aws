@@ -3,9 +3,10 @@
 # Host-side test of what the agent container may write on the host (H-3; .env "Volume map", README.md "Settings"): the
 # checkout - whose .env and .env.local every host script sources -, ~/.aws (its config's credential_process runs on the
 # host) and ~/.kube (its kubeconfig's exec plugins run on the host) were mounted read-write, so one command in the
-# container became code execution as the operator on the host. Run by test.sh like test-exec.sh; needs bash, envsubst
-# and the checkout - no Docker. .env is sourced from a copy in ./scratch/test-ro-mounts (gitignored), with a planted HOME
-# that has ~/.aws and ~/.kube and, per check, a planted .env.local. Each check FAILS if the property is removed:
+# container became code execution as the operator on the host. Run by test.sh like test-exec.sh; needs bash, envsubst,
+# python3 and the checkout - no Docker (checks 5 and 6 run ./run.sh with a docker and a docker-compose stub). .env is
+# sourced from a copy in ./scratch/test-ro-mounts (gitignored), with a planted HOME that has ~/.aws and ~/.kube and, per
+# check, a planted .env.local. Each check FAILS if the property is removed:
 #   1. the shipped defaults: in VOL_MAP (the docker target's mounts) every mount of the checkout - at VOLUME_PATH_INTERNAL
 #      and at /aws-do-agent - and of ~/.aws and ~/.kube ends with :ro, and /wd (the agent's working state) is the one
 #      host directory mounted read-write; run.sh's docker start command carries ${VOL_MAP} as it is
@@ -14,6 +15,18 @@
 #   3. the compose target: the template rendered with envsubst over that environment mounts the checkout read-only
 #      (VOLUME_PATH_INTERNAL with :ro), and read-write only with MOUNT_CHECKOUT_RW=true
 #   4. TEST_VOL_MAP (test.sh's throwaway container) is unchanged: the checkout and the credentials read-only, /wd a tmpfs
+#   5. the opt-ins are announced: ./run.sh in a copy of it and the files it reads (a planted .env.local with its own
+#      container name and the boards and the build substrate off, so no sidecar starts; the docker and docker-compose
+#      stubs answer as a sound host and record the start command; nothing of the caller's environment) prints no WARNING
+#      about either opt-in with the defaults; MOUNT_CHECKOUT_RW=true is one WARNING on stderr, naming the setting and what
+#      the container can then make the host run, on the docker target and on compose and swarm (the compose file mounts
+#      the checkout there); MOUNT_CREDENTIALS_RW=true is its own WARNING on the docker target and none on compose (the
+#      compose file mounts no host credentials); each start goes on as the default one does (exit 0, the start command run)
+#   6. so is a start without no-new-privileges, the same way: AGENT_SECURITY_OPTS="" (the setting for the snap package of
+#      Docker) and a value that replaces the option are each one WARNING on stderr naming the setting, the reason it
+#      exists and the fix that keeps the protection, and the start goes on without the option; the default warns nothing
+#      and starts with --security-opt no-new-privileges; compose with AGENT_SECURITY_OPTS="" warns nothing, its file
+#      keeping no-new-privileges:true
 # What it does not prove: Docker refusing a write through a :ro mount (that is Docker's), or what an in-container tool
 # does when a read-only ~/.aws or ~/.kube refuses its cache write (README.md "Settings" lists the consequences).
 
@@ -111,5 +124,106 @@ case " ${TM} " in *":${IN}:ro --tmpfs /wd:rw,size=256m "*) ;; *) fail "4: TEST_V
 case " ${TM} " in *"/.aws:/home/agent/.aws:ro "*) ;; *) fail "4: TEST_VOL_MAP does not mount ~/.aws read-only: ${TM}" ;; esac
 case " ${TM} " in *"/.kube:/home/agent/.kube:ro "*) ;; *) fail "4: TEST_VOL_MAP does not mount ~/.kube read-only: ${TM}" ;; esac
 echo "ok 4 - TEST_VOL_MAP unchanged: the checkout and the credentials read-only, /wd a tmpfs"
+
+# --- run.sh in a copy, for checks 5 and 6 ---
+R=${D}/run
+mkdir -p "${R}/to/compose/template" "${D}/bin"
+cp "${BASE_DIR}/run.sh" "${BASE_DIR}/.env" "${BASE_DIR}/.fun" "${BASE_DIR}/env-local.sh" "${BASE_DIR}/preflight.sh" "${R}/" \
+	&& cp "${BASE_DIR}/to/compose/template/docker-compose.yaml" "${R}/to/compose/template/" || fail "could not copy run.sh and the files it reads"
+cat > "${D}/bin/docker" << 'EOF'
+#!/bin/bash
+# test-ro-mounts.sh's docker: a sound host for run.sh's preflight (no network in use); `container run` and `stack deploy`
+# write their words to ${STUB_ARGV}, one a line, and the agent container runs after its start; any other call answers 0
+case "$1 $2" in
+	"info "*) [ "$2" == "--format" ] && echo /var/lib/docker; exit 0 ;;
+	"container run"|"stack deploy") shift 2; printf '%s\n' "$@" > "${STUB_ARGV}"; echo 0123456789abcdef; exit 0 ;;
+	"container inspect") echo "running 0"; exit 0 ;;
+esac
+exit 0
+EOF
+cat > "${D}/bin/docker-compose" << 'EOF'
+#!/bin/bash
+# test-ro-mounts.sh's docker-compose: writes its words to ${STUB_ARGV}, one a line
+printf '%s\n' "$@" > "${STUB_ARGV}"
+exit 0
+EOF
+chmod +x "${D}/bin/docker" "${D}/bin/docker-compose"
+
+# start <name> [.env.local line]...: ./run.sh in the copy, with the planted HOME, the stubs first on PATH and nothing
+# else of the caller's environment; its .env.local: the test's container name, the boards and the build substrate off
+# (no sidecar starts), then the lines given. run.sh's stdout in ${D}/<name>.out, its stderr in ${D}/<name>.err, the
+# start command's words in ${D}/<name>.argv; prints run.sh's exit status
+start()
+{
+	local N=$1
+	shift
+	{ echo "export CONTAINER=test-ro-mounts-agent"; echo "export UI_PLANE=false"; echo "export UI_VIBE_KANBAN=false"; echo "export SPOKE_DOCKER=false"; printf '%s\n' "$@"; } > "${R}/.env.local"
+	rm -f "${D:?}/${N}.argv"
+	( cd "${R}" && env -i PATH="${D}/bin:${PATH}" HOME="${D}/home" ENV_LOCAL_SETUP=false STUB_ARGV="${D}/${N}.argv" ./run.sh ) > "${D}/${N}.out" 2> "${D}/${N}.err"
+	echo $?
+}
+# went_on <check> <name> <exit status>: the start went on as the default one does - exit 0 and its start command run
+went_on()
+{
+	[ "$3" == "0" ] || fail "$1: the start ${2} exited $3, the default start exits 0: $(tail -3 "${D}/$2.err" | cut -c1-300)"
+	[ -s "${D}/$2.argv" ] || fail "$1: the start ${2} did not run its start command: $(tail -3 "${D}/$2.out" | cut -c1-300)"
+}
+# warned <check> <name> <WARNING line>: run.sh's stderr has the line once, its stdout has none of it
+warned()
+{
+	grep -qxF -- "$3" "${D}/$2.err" || fail "$1: the start ${2} has no WARNING [${3%% - *}] on stderr: $(grep -h WARNING "${D}/$2.err" "${D}/$2.out" | cut -c1-300)"
+	[ "$(grep -cF -- "${3%% - *}" "${D}/$2.err")" == "1" ] || fail "$1: the start ${2} prints [${3%% - *}] more than once"
+	grep -qF -- "${3%% - *}" "${D}/$2.out" && fail "$1: the start ${2} prints [${3%% - *}] on stdout, not stderr"
+	return 0
+}
+# quiet <check> <name> <text>...: neither stdout nor stderr of the start names any of the texts
+quiet()
+{
+	local C=$1 N=$2 T
+	shift 2
+	for T in "$@"; do
+		grep -qF -- "${T}" "${D}/${N}.out" "${D}/${N}.err" && fail "${C}: the start ${N} warns about ${T}: $(grep -hF -- "${T}" "${D}/${N}.out" "${D}/${N}.err" | cut -c1-300)"
+	done
+	return 0
+}
+W_CHECKOUT="WARNING: MOUNT_CHECKOUT_RW=true - the checkout is mounted read-write in the agent container: a command in it can change this checkout's .env.local, .env and scripts, which the next ./run.sh, ./stop.sh or other host script runs as you on this host. Keep it false unless nothing untrusted can reach the agent (SECURITY.md \"Security model\")"
+W_CREDENTIALS="WARNING: MOUNT_CREDENTIALS_RW=true - ~/.aws and ~/.kube (each one this host has) are mounted read-write in the agent container: a command in it can add a credential_process to ~/.aws/config or an exec plugin to a kubeconfig, which this host's aws and kubectl then run as you. Keep it false and run aws sso login and kubeconfig changes on the host (SECURITY.md \"Security model\")"
+# w_nnp <AGENT_SECURITY_OPTS value>: the WARNING for a start without no-new-privileges
+w_nnp() { echo "WARNING: AGENT_SECURITY_OPTS=\"$1\" lacks --security-opt no-new-privileges - the agent container starts without it, so a process in it can gain privileges through a setuid or setgid binary. The setting is there for the snap package of Docker, whose AppArmor profile makes the kernel refuse the container's first exec with the option; the fix that keeps the protection is the docker-ce engine in place of the snap, and then no AGENT_SECURITY_OPTS in .env.local (.env AGENT_SECURITY_OPTS, SECURITY.md \"Security model\")"; }
+# the default starts, on the docker target and on compose
+RC=$(start default)
+went_on "5" default "${RC}"
+RC=$(start default-compose 'export TO=compose')
+went_on "5" default-compose "${RC}"
+
+# --- 5. a WARNING for each mount opt-in ---
+quiet 5 default MOUNT_CHECKOUT_RW MOUNT_CREDENTIALS_RW
+quiet 5 default-compose MOUNT_CHECKOUT_RW MOUNT_CREDENTIALS_RW
+RC=$(start checkout 'export MOUNT_CHECKOUT_RW=true')
+went_on 5 checkout "${RC}"; warned 5 checkout "${W_CHECKOUT}"; quiet 5 checkout MOUNT_CREDENTIALS_RW
+RC=$(start credentials 'export MOUNT_CREDENTIALS_RW=true')
+went_on 5 credentials "${RC}"; warned 5 credentials "${W_CREDENTIALS}"; quiet 5 credentials MOUNT_CHECKOUT_RW
+RC=$(start checkout-compose 'export TO=compose' 'export MOUNT_CHECKOUT_RW=true')
+went_on 5 checkout-compose "${RC}"; warned 5 checkout-compose "${W_CHECKOUT}"
+RC=$(start checkout-swarm 'export TO=swarm' 'export UI_BIND_PUBLIC_OK=true' 'export MOUNT_CHECKOUT_RW=true')
+went_on 5 checkout-swarm "${RC}"; warned 5 checkout-swarm "${W_CHECKOUT}"
+RC=$(start credentials-compose 'export TO=compose' 'export MOUNT_CREDENTIALS_RW=true')
+went_on 5 credentials-compose "${RC}"; quiet 5 credentials-compose MOUNT_CREDENTIALS_RW
+echo "ok 5 - run.sh announces the mount opt-ins: no WARNING with the defaults; MOUNT_CHECKOUT_RW=true one WARNING on stderr on the docker, compose and swarm targets, MOUNT_CREDENTIALS_RW=true one on the docker target and none on compose; each start goes on (exit 0)"
+
+# --- 6. a WARNING for a docker start without no-new-privileges ---
+quiet 6 default "WARNING: AGENT_SECURITY_OPTS"
+grep -qxF -- "no-new-privileges" "${D}/default.argv" && grep -B1 -xF -- "no-new-privileges" "${D}/default.argv" | grep -qxF -- "--security-opt" \
+	|| fail "6: the default start does not carry --security-opt no-new-privileges: $(tr '\n' ' ' < "${D}/default.argv" | cut -c1-300)"
+RC=$(start nnp-empty 'export AGENT_SECURITY_OPTS=""')
+went_on 6 nnp-empty "${RC}"; warned 6 nnp-empty "$(w_nnp "")"
+grep -qF -- "no-new-privileges" "${D}/nnp-empty.argv" && fail "6: with AGENT_SECURITY_OPTS=\"\" the start still carries no-new-privileges"
+RC=$(start nnp-replaced "export AGENT_SECURITY_OPTS='--security-opt seccomp=unconfined'")
+went_on 6 nnp-replaced "${RC}"; warned 6 nnp-replaced "$(w_nnp "--security-opt seccomp=unconfined")"
+RC=$(start nnp-compose 'export TO=compose' 'export AGENT_SECURITY_OPTS=""')
+went_on 6 nnp-compose "${RC}"; quiet 6 nnp-compose "WARNING: AGENT_SECURITY_OPTS"
+grep -qxE -- " +- no-new-privileges:true" "${R}/to/compose/app/docker-compose.yaml" \
+	|| fail "6: with AGENT_SECURITY_OPTS=\"\" the rendered compose file no longer keeps no-new-privileges:true"
+echo "ok 6 - run.sh announces a docker start without no-new-privileges: AGENT_SECURITY_OPTS=\"\" and a replaced value each one WARNING on stderr, and the start goes on without the option; the default warns nothing and carries the option; compose warns nothing and keeps no-new-privileges:true"
 
 echo "Test-ro-mounts succeeded"
