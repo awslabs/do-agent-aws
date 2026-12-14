@@ -18,7 +18,9 @@ if [ -r "${AGENT_DIR:-/agent}/secrets-env.sh" ]; then . "${AGENT_DIR:-/agent}/se
 #   eks           the kubeconfig and kubectl auth can-i; with none, aws eks list-clusters across regions; Headlamp's list
 #   slack         SLACK_BOT_TOKEN and SLACK_CHANNELS, then /agent/slack-doctor.sh (reads only, nothing is posted); a proven
 #                 connection with SLACK_ALLOWED_USERS empty is a GAP: nobody may instruct the agent (the list fails closed) -
-#                 unless no intake runs at all (SLACK_WATCH_ENABLED and SLACK_CHAT_ENABLED both off: a post-only deployment)
+#                 unless no intake runs at all (SLACK_WATCH_ENABLED and SLACK_CHAT_ENABLED both off: a post-only deployment);
+#                 the list is read as slack-watch.sh reads it (anyone is the *, the same split and user-id rule), and a value
+#                 the watch refuses to start on (a word that is not a user id, * or anyone alone) is a GAP naming the setting
 #   github        gh auth status, and gh repo view for --repo and for every loaded package's repository
 #   memory        the memory API's health, the default seed's extraction state, and a known fact recalled
 #   packages      every shared knowledge package: the repositories cloned under /wd/knowledge, checked against their
@@ -759,15 +761,32 @@ except ValueError:
     SLACK_WAIT = 40.0
 
 
+# a word of SLACK_ALLOWED_USERS that is a Slack user id, by the watch's own rule (slack-watch.sh: ^[UW][A-Z0-9]{2,}$)
+ALLOWED_USER_ID = re.compile(r"[UW][A-Z0-9]{2,}")
+
+
 def slack_allowlist():
-    """SLACK_ALLOWED_USERS as the watch reads it (slack-watch.sh PARSE_MESSAGES: split on commas and blanks). Returns the
-    state - none (empty: no person's message reaches the inbox, the list fails closed), everyone (a * in the list), ids -
-    and the ids."""
-    ids = [x for x in re.split(r"[\s,]+", ENV.get("SLACK_ALLOWED_USERS") or "") if x]
-    return ("none" if not ids else "everyone" if "*" in ids else "ids"), ids
+    """SLACK_ALLOWED_USERS read exactly as slack-watch.sh reads it. The value anyone - the whole value, as written - is made
+    the * (every person in SLACK_CHANNELS). Then each word, split on commas, blanks, tabs, CRs and newlines as the watch
+    splits it for its check, must be a user id (U... or W..., ALLOWED_USER_ID) or *: any other word, the word anyone
+    beside others included, makes the watch refuse to start (exit 1, naming the setting), so no message reaches the agent.
+    A list that passes has the same words under the admission's /[\\s,]+/ split (PARSE_MESSAGES) - they are counted.
+    Returns the state - none (empty: no person's message reaches the inbox, the list fails closed), everyone (a *), ids
+    or invalid - the words, and for invalid the reason."""
+    value = ENV.get("SLACK_ALLOWED_USERS") or ""
+    if value == "anyone":
+        value = "*"
+    words = [w for w in re.split(r"[,\r\n\t ]+", value) if w]
+    for w in words:
+        if w == "anyone":
+            return "invalid", words, "the word anyone counts only as the whole value, with nothing beside it (not even a blank or a CR)"
+        if w != "*" and not ALLOWED_USER_ID.fullmatch(w):
+            return "invalid", words, f"'{w}' is not a Slack user ID (U... or W...), * or the word anyone"
+    return ("none" if not words else "everyone" if "*" in words else "ids"), words, ""
 
 
-ALLOWLIST_FACT = {"none": "none (nobody may instruct the agent)", "everyone": "everyone in the channels (*)"}
+ALLOWLIST_FACT = {"none": "none (nobody may instruct the agent)", "everyone": "everyone in the channels (*)",
+                  "invalid": "invalid (the watch refuses to start: no message reaches the agent)"}
 # the ids line to paste, and the * alternative as a COMMENT: a second export in the same block would win over the ids when
 # the block is pasted whole, and the remedy of a fail-closed gap must not open the agent to everyone by accident
 ALLOWLIST_HOST = ["export SLACK_ALLOWED_USERS=<user id>,<user id>   # the people who may instruct the agent (U...: a profile's ... menu, Copy member ID)",
@@ -806,7 +825,7 @@ def check_slack():
               "# chat:write the agent answers in its thread (/agent/slack-chat-status.sh)",
               "/agent/doctor.sh --check slack"]
     kind = ", a bot token" if token.startswith("xoxb-") else (", a user token" if token.startswith("xoxp-") else "")
-    state, ids = slack_allowlist()
+    state, ids, invalid = slack_allowlist()
     facts = {"token": f"set ({len(token)} characters{kind})" if token else "not set", "channels": len(chans),
              "allowed_users": ALLOWLIST_FACT.get(state) or f"{len(ids)} id(s)"}
     if not token or not chans:
@@ -835,6 +854,12 @@ def check_slack():
         proven = f"token, scopes and {len(chans)} channel(s) proven (slack-doctor.sh); {scope_set}"
         # the connection is proven; who may instruct the agent through it is the list's state (slack-watch.sh: an empty list
         # admits no person, so a connected agent with it empty answers nobody - a GAP with the two lines that end it)
+        if state == "invalid":
+            # a value the watch refuses: the watch stops at its start, so no message reaches the agent - never a PASS, not even
+            # with both intake gates off (the value is wrong, and the first watch that runs stops on it)
+            return result("GAP", f"SLACK_ALLOWED_USERS is not valid, so the watch refuses to start and no message reaches the agent: "
+                          f"{invalid} ({proven})",
+                          host=[CHECKOUT, SETTINGS] + ALLOWLIST_HOST + RESTART[1:], done=done, verify=verify, facts=facts, doc=SLACK_DOC)
         if state == "none":
             # the one case where an empty list is right: no intake runs at all - the watch gate off AND the chat gate off (the
             # chat responder runs the watch as its own intake), a post-only deployment - so there is nobody to allow
@@ -845,7 +870,8 @@ def check_slack():
                               done=done, verify=verify, facts=facts)
             return result("GAP", f"connected, but nobody is allowed to instruct the agent: set SLACK_ALLOWED_USERS ({proven})",
                           host=[CHECKOUT, SETTINGS] + ALLOWLIST_HOST + RESTART[1:], done=done, verify=verify, facts=facts, doc=SLACK_DOC)
-        who = ("every person in the channels may instruct the agent (SLACK_ALLOWED_USERS=*)" if state == "everyone"
+        spelled = "anyone, the same as *" if (ENV.get("SLACK_ALLOWED_USERS") or "") == "anyone" else "*"
+        who = (f"every person in the channels may instruct the agent (SLACK_ALLOWED_USERS={spelled})" if state == "everyone"
                else f"{len(ids)} person(s) may instruct the agent (SLACK_ALLOWED_USERS)")
         return result("PASS", f"{proven}; {who}", done=done, verify=verify, facts=facts)
     if rc == 124:
