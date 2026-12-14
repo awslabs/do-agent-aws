@@ -108,9 +108,10 @@
 #                          users.info cannot place (user_not_found, missing_scope, ...: left out for this run, named on
 #                          stderr, asked again on their next message). A user ID the list names is admitted whatever its
 #                          workspace, with no lookup: name the people of another workspace who may drive the agent beside
-#                          the *. With no * no lookup is made. A users.info call that fails in transport, is rate limited or
-#                          answers no JSON ends the run like a failed history call (exit 1, nothing committed, the next run
-#                          asks again); a token whose auth.test gives no team_id admits no person by the * (fail-closed).
+#                          the *. With no * no lookup is made. A users.info call that fails in transport, is rate limited,
+#                          answers an error Slack documents as temporary (internal_error, service_unavailable) or answers
+#                          no JSON ends the run like a failed history call (exit 1, nothing committed, the next run asks
+#                          again); a token whose auth.test gives no team_id admits no person by the * (fail-closed).
 #                          Any other word stops the watch (exit 1, naming the setting). Whatever it holds, a message from
 #                          another bot or app (bot_id, subtype bot_message) or with no user never reaches the inbox, and
 #                          the agent's own posts (identity) still do - the chat responder and the loop recognize and skip
@@ -346,9 +347,10 @@ process.stdin.on("end", () => {
 # TEAM_CANDIDATES that belong to the bot's workspace, from the run's map USER_TEAM (loaded from ${USER_TEAMS_FILE}) or
 # asked with users.info, each answer own|other kept in the map and appended to the file at once (a run that ends later
 # does not ask again). Only with a * in the list and the workspace known (OWN_TEAM); otherwise OWN_USERS stays empty, so
-# the * admits nobody. An answer that is not ok, other than ratelimited, leaves that sender out for this run (USER_TEAM
-# unknown, not written; TEAM_ERRORS counts it by error for the WARNING). Returns 1 - the caller ends the run, nothing
-# committed - when users.info fails in transport, is rate limited or answers no JSON.
+# the * admits nobody. An answer that is not ok, other than the temporary ones below, leaves that sender out for this run
+# (USER_TEAM unknown, not written; TEAM_ERRORS counts it by error for the WARNING). Returns 1 - the caller ends the run,
+# nothing committed - when users.info fails in transport, is rate limited, answers an error Slack's users.info reference
+# calls temporary (internal_error: "likely due to a transient issue"; service_unavailable) or answers no JSON.
 team_check()
 {
 	OWN_USERS=""
@@ -364,7 +366,7 @@ team_check()
 				USER_TEAM_AT[${U}]=${NOW}
 				echo "${U} ${VERDICT} ${NOW} ${OWN_TEAM}" >> "${USER_TEAMS_FILE}"
 				;;
-			"ERR ratelimited" | "ERR unparseable-response")
+			"ERR ratelimited" | "ERR internal_error" | "ERR service_unavailable" | "ERR unparseable-response")
 				err "users.info for ${U} failed (${VERDICT#ERR }): the sender's workspace is not known, so nothing of this run is committed - the next run asks again"
 				return 1
 				;;

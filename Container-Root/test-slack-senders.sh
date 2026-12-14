@@ -32,7 +32,8 @@
 #      SLACK_USER_TEAM_TTL=0 it asks about every sender again; answers kept for another workspace (a token of another
 #      workspace) are not used, and the file then holds this workspace's answers only
 #   9. a rate-limited users.info (HTTP 429) ends the run: exit 1, the error on stderr, nothing in the inbox, no cursor
-#      moved, Retry-After recorded; the next run takes the messages
+#      moved, Retry-After recorded; the next run takes the messages. So does an internal_error answer (an error Slack
+#      calls temporary): it is not read as "not of this workspace", which would drop the messages for good
 #  10. a token whose auth.test gives no team_id: the * admits no person (fail-closed, left_out=8, a WARNING says why), no
 #      users.info call; a user ID the list names is still taken
 #  11. a value that is neither user IDs and * nor the word anyone alone stops the watch (exit 1), naming the setting, and so
@@ -65,7 +66,7 @@ echo "ok 1 - syntax; the responder and both loops default to their safe values (
 
 # the stub: auth.test, users.info, and conversations.history and conversations.replies of two channels, newest first,
 # honouring oldest; every call is logged ("<method> <user>") to requests.log; stub-mode holds noteam (auth.test gives no
-# team_id) or ratelimit (users.info answers HTTP 429)
+# team_id), ratelimit (users.info answers HTTP 429) or internal (users.info answers internal_error)
 cat > "${D}/stub.py" << 'PY'
 import http.server, json, os, sys, urllib.parse
 B = sys.argv[2]   # the messages are minutes old: an old thread would be retired from the registry, unpolled
@@ -118,6 +119,8 @@ class H(http.server.BaseHTTPRequestHandler):
                 body["team_id"] = "T0TEST"
         elif m == "users.info" and mode == "ratelimit":
             status, extra, body = 429, {"Retry-After": "1"}, {"ok": False, "error": "ratelimited"}
+        elif m == "users.info" and mode == "internal":
+            body = {"ok": False, "error": "internal_error"}
         elif m == "users.info":
             body = {"ok": True, "user": USERS[q.get("user")]} if q.get("user") in USERS else {"ok": False, "error": "user_not_found"}
         elif m == "conversations.history":
@@ -274,7 +277,18 @@ grep -q "^ERROR: users.info for U0[A-Z]* failed (ratelimited)" "${S}/err" || fai
 [ "$(cat "${S}/retry-after" 2> /dev/null)" == "1" ] || fail "9: the Retry-After seconds were not recorded"
 watch "${S}" "${AGENT_DIR}/slack-watch.sh" SLACK_CHANNELS=C0SHARED SLACK_ALLOWED_USERS='*' || fail "9: the next run failed: $(tail -3 "${S}/err")"
 [ "$(texts "${S}")" == "${SHARED_TAKEN}" ] || fail "9: the next run did not take the messages: $(texts "${S}" | tr '\n' '|')"
-echo "ok 9 - a rate-limited users.info ends the run (exit 1, said on stderr, nothing in the inbox, no cursor moved, Retry-After recorded); the next run takes the messages"
+# the same for an internal_error answer: a temporary error, not a verdict on the sender
+S=${D}/internal
+mode internal
+watch "${S}" "${AGENT_DIR}/slack-watch.sh" SLACK_CHANNELS=C0SHARED SLACK_ALLOWED_USERS='*' && { mode ""; fail "9: the watch exited 0 although users.info answered internal_error"; }
+mode ""
+grep -q "^ERROR: users.info for U0[A-Z]* failed (internal_error)" "${S}/err" || fail "9: the run does not say users.info answered internal_error: $(cat "${S}/err")"
+[ -s "${S}/inbox.jsonl" ] && fail "9: internal_error: the inbox got messages although the run ended: $(texts "${S}" | tr '\n' '|')"
+[ "$(cat "${S}/cursor-C0SHARED")" == "$(( BASE - 100 )).000000" ] || fail "9: internal_error: the cursor moved although the run ended ($(cat "${S}/cursor-C0SHARED"))"
+[ -s "${S}/user-teams" ] && fail "9: internal_error: an answer was kept although users.info placed no sender: $(tr '\n' '|' < "${S}/user-teams")"
+watch "${S}" "${AGENT_DIR}/slack-watch.sh" SLACK_CHANNELS=C0SHARED SLACK_ALLOWED_USERS='*' || fail "9: internal_error: the next run failed: $(tail -3 "${S}/err")"
+[ "$(texts "${S}")" == "${SHARED_TAKEN}" ] || fail "9: internal_error: the next run did not take the messages: $(texts "${S}" | tr '\n' '|')"
+echo "ok 9 - a rate-limited users.info ends the run (exit 1, said on stderr, nothing in the inbox, no cursor moved, Retry-After recorded), and so does an internal_error answer; the next run takes the messages"
 
 # 10. auth.test without team_id: the * admits nobody (fail-closed); a named ID still does
 S=${D}/noteam

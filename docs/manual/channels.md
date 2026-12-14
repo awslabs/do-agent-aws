@@ -87,12 +87,13 @@ same (`anyone` only as the whole value; a `*` may stand beside IDs). The watcher
 `users:read` scope of the app's manifest) which workspace each sender belongs to, once a day per sender, and the `*`
 admits only the people of the workspace the bot token belongs to (in an Enterprise organization, the members of that
 workspace). In a shared (Slack Connect) channel the members of other workspaces are left out; to admit one of them, put
-their user ID beside the `*`. A sender Slack cannot place is left out too, and a rate-limited lookup ends the watch run
-without taking anything, so the next run asks again. Empty, the shipped default, takes no one's message, so a
-Slack-connected agent answers nobody until the operator names who may drive it. A value with any other word (a
-lower-case or mistyped ID, `anyone` beside an ID) stops the watch with an error that names the setting, and the setup
-doctor reports it as a gap (`/agent/doctor.sh --check slack`). The watch log (the responder's `/wd/slack/chat-watch.log`,
-the loop's `/wd/loop/slack-watch.log`) says when the list decided a person's message:
+their user ID beside the `*`. A sender Slack cannot place is left out too, and a lookup that is rate limited or meets a
+temporary Slack error ends the watch run without taking anything, so the next run asks again. Empty, the shipped
+default, takes no one's message, so a Slack-connected agent answers nobody until the operator names who may drive it.
+A value with any other word (a lower-case or mistyped ID, `anyone` beside an ID) stops the watch with an error that
+names the setting, and the setup doctor reports it as a gap (`/agent/doctor.sh --check slack`). The watch log (the
+responder's `/wd/slack/chat-watch.log`, the loop's `/wd/loop/slack-watch.log`) says when the list decided a person's
+message:
 `WARNING: SLACK_ALLOWED_USERS is empty ...` when one was left out, and
 `WARNING: SLACK_ALLOWED_USERS holds * (or is anyone) ...` when the `*` took or left out one. Another bot's
 message (a `bot_id`, or subtype `bot_message`) never reaches the inbox; the agent's own posts do, and the responder and the
