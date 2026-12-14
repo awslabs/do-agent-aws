@@ -137,9 +137,9 @@ configuration you set, change or add is yours to secure.** That includes, withou
 
 * **Who can reach the UIs:** `UI_BIND_HOST`, `UI_HOME_ALLOW_FROM`, `UI_HOME_HOSTNAMES`, any tunnel, port-forward or proxy
   you put in front of the home port, and the Kubernetes Ingress you opt into.
-* **Who can drive the agent:** `SLACK_ALLOWED_USERS` (`*`, or `anyone`, which is the same, admits every person in the
-  watched channels, and in a shared channel that includes members of other workspaces), the permission bypass you opt
-  into in `.env.local`, and everyone with access to the terminal.
+* **Who can drive the agent:** `SLACK_ALLOWED_USERS` (`*`, or `anyone`, which is the same, admits every person of your
+  own Slack workspace in the watched channels; a member of another workspace in a shared channel only when you name
+  their user ID), the permission bypass you opt into in `.env.local`, and everyone with access to the terminal.
 * **What the agent can do:** the AWS credentials, IAM roles and Bedrock access you give the container; the Slack, GitHub,
   Telegram and mail tokens and the scopes you grant them; who can read the secret in AWS Secrets Manager; the cluster
   credentials and RBAC you mount.
