@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 
 # Host-side test of who can make the agent run commands through Slack (H-2; README.md "Slack connectivity", "Autonomy
 # loop"): the chat responder and the loop's fire defaulted to --dangerously-skip-permissions, and the watch put every

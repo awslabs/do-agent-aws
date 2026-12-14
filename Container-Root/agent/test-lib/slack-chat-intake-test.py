@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 """slack-chat-intake-test.py - offline stub test of the chat responder's CONTINUOUS INTAKE (slack-chat.sh, G142 2026-11-14):
 with SLACK_CHAT_INTAKE_BACKGROUND=true (the default) slack-watch.sh runs every SLACK_CHAT_POLL_INTERVAL in a background
 subshell even while a model call is answering, so a message that arrives mid-answer reaches inbox.jsonl within the poll

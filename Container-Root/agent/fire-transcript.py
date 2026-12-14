@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 """fire-transcript.py <fire-N.jsonl> - the plain transcript of one autonomy-loop fire from its stream-json record.
 
 loop.sh runs every fire with `claude -p ... --output-format stream-json --verbose > fire-N.jsonl 2>&1` and then this reducer

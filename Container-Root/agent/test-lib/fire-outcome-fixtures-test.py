@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 """fire-outcome-fixtures-test.py - offline test of fire-outcome.sh and fire-transcript.py on the G133 fixtures (the fire
 timeouts fix: loop.sh writes claude's --output-format stream-json record into fire-N.jsonl and fire-transcript.py reduces it to
 the plain fire-N.out; fire-outcome.sh reduces a stream record handed over directly the same way). Each fixture under

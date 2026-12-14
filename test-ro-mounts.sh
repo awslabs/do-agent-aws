@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 
 # Host-side test of what the agent container may write on the host (H-3; .env "Volume map", README.md "Settings"): the
 # checkout - whose .env and .env.local every host script sources -, ~/.aws (its config's credential_process runs on the

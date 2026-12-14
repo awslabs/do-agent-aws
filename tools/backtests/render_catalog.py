@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 """Render the readable backtest catalog (docs/evaluations/backtest-catalog-*.md) from the data: backtests.json, the
 planted-control scores and the run scores. The index is derived, never hand-edited, so a case's row always says what its
 records say. Usage: render_catalog.py <backtests.json> <controls-dir> <runs-dir> <out.md> [--title "<title>"]

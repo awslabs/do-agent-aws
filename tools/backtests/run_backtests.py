@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 """Run a catalog of backtests through a harness's Agent chat page, one clean session each, and record what the agent did.
 
 For each backtest in backtests.json: wait until the agent is quiet, /clear (Claude Code starts a new session transcript),

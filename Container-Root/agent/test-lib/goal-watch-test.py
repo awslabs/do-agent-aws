@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 """goal-watch-test.py - offline test of the goal watcher (goal-watch.sh) and of loop-start.sh's "no open goal" answer
 (G139). Stdlib only, `python3 -I`; runs the scripts through bash with GOAL_WATCH_ONCE=true in a temp directory with a
 stub LOOP_START_BIN that records each call and removes STOP (as a real start does). Never touches the live loop dir.

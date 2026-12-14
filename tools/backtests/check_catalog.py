@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 """Every case of a backtest catalog can be run and judged, is cited to its system of record, and carries nothing private.
 
 A finding names the case and the rule (one line each, `<id> <rule>: <text>`). The rules:

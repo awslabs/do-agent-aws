@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 """Render the home page's "Why this matters" section from /knowledge/evidence/why.json.
 
 Usage: why-render.py [--json FILE] [--results FILE]

@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 
 # Unit test of the doctor's slack row on who may instruct the agent (/agent/doctor.sh --check slack; README.md "Slack
 # connectivity", "Setup doctor"; H-4): SLACK_ALLOWED_USERS is the list of people whose messages reach the agent, and the
