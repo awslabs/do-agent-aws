@@ -12,7 +12,8 @@
 #      ~/.aws/config and to ~/.kube/config is refused (read-only file system), and the planted files are readable
 #   2. the same container writes /wd, and the file lands in the planted checkout's wd/; a write to either token cache is
 #      refused (read-only with ~/.aws), and nothing lands in the planted host caches
-#   3. PLANTED CONTROL: the map with the read-only flags stripped lets the same writes through (check 1 can tell)
+#   3. PLANTED CONTROL: the map with the read-only flags stripped lets the same writes through, so checks 1 and 2 can tell:
+#      the checkout, ~/.aws/config and both token caches are written, and the cache writes land in the planted host caches
 #   4. run.sh's options carry --security-opt no-new-privileges, and a container started with them has NoNewPrivs set
 #      (CONTROL: without the option it is not)
 # Skipped (exit 0, one line) when docker or the image is not there.
@@ -64,7 +65,11 @@ echo "ok 2 - /wd is writable and the write lands on the host; the two token cach
 OUT=$(probe "$(vol_map 's/:ro( |$)/\1/g')")
 echo "${OUT}" | grep -qx "/home/agent/.aws/config ok" || fail "3: PLANTED CONTROL: without the read-only flags ~/.aws/config was still refused: ${OUT}"
 echo "${OUT}" | grep -qx "/do-agent-aws/planted-write ok" || fail "3: PLANTED CONTROL: without the read-only flags the checkout was still refused: ${OUT}"
-echo "ok 3 - PLANTED CONTROL: the same map without its read-only flags lets the writes through"
+for C in sso/cache cli/cache; do
+	echo "${OUT}" | grep -qx "/home/agent/.aws/${C}/planted-write ok" || fail "3: PLANTED CONTROL: without the read-only flags the token cache ~/.aws/${C} was still refused: ${OUT}"
+	[ -e "${D}/home/.aws/${C}/planted-write" ] || fail "3: PLANTED CONTROL: the cache write did not land in the planted host cache home/.aws/${C}"
+done
+echo "ok 3 - PLANTED CONTROL: the same map without its read-only flags lets the writes through (the checkout, ~/.aws/config and both token caches)"
 
 RUN=$(cd "${D}/checkout" && HOME="${D}/home" ENV_LOCAL_SETUP=false bash -c 'source ./.env > /dev/null 2>&1; echo "${RUN_OPTS}"')
 case " ${RUN} " in *" --security-opt no-new-privileges "*) ;; *) fail "4: RUN_OPTS does not carry --security-opt no-new-privileges" ;; esac
