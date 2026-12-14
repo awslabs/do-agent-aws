@@ -18,10 +18,20 @@ case "${TO}" in
 		preflight sandbox || exit 1
 		read -r SANDBOX_CPUS SANDBOX_MEMORY < <(preflight_sandbox_sizes) || exit 1
 		# the kit build's progress log (.env SANDBOX_BUILD_PROGRESS): sbx create shows a spinner only, so the same buildx
-		# build of the kit runs first in the open, into the build cache only; sbx create's build then reuses its layers
+		# build of the kit runs first in the open, into the build cache only; sbx create's build then reuses its layers.
+		# That build runs the kit frontend pinned by digest, SBX_KIT_FRONTEND of to/sandbox/build-env.sh, as push-kit.sh
+		# and test2.sh build the kit (--build-arg BUILDKIT_SYNTAX), never the descriptor's "# syntax=docker/sandbox-kit:3"
+		# resolved by its tag; a frontend that is not pinned by digest stops build.sh before anything runs
 		PROGRESS_BUILD=""
 		if [ -n "${SANDBOX_BUILD_PROGRESS}" ] && [ "${SANDBOX_BUILD_PROGRESS}" != "false" ]; then
-			PROGRESS_BUILD="docker buildx build ${SANDBOX_KIT} -f ${SANDBOX_KIT}/$(basename "${SANDBOX_KIT}").yaml --provenance=false --sbom=false --progress=${SANDBOX_BUILD_PROGRESS} --output type=cacheonly && "
+			SBX_DIR=./to/sandbox
+			# shellcheck source=to/sandbox/build-env.sh
+			. "${SBX_DIR}/build-env.sh" || { echo "build.sh: ERROR - could not read the pinned kit frontend from ${SBX_DIR}/build-env.sh" >&2; exit 1; }
+			if ! [[ "${SBX_KIT_FRONTEND}" =~ ^[A-Za-z0-9][A-Za-z0-9._/:-]*@sha256:[0-9a-f]{64}$ ]]; then
+				echo "build.sh: ERROR - the kit frontend SBX_KIT_FRONTEND=${SBX_KIT_FRONTEND} is not pinned by digest (<image>@sha256:<64 hex digits>; to/sandbox/build-env.sh pins docker/sandbox-kit:3): the kit is not built with it" >&2
+				exit 1
+			fi
+			PROGRESS_BUILD="docker buildx build ${SANDBOX_KIT} -f ${SANDBOX_KIT}/$(basename "${SANDBOX_KIT}").yaml --build-arg BUILDKIT_SYNTAX=${SBX_KIT_FRONTEND} --provenance=false --sbom=false --progress=${SANDBOX_BUILD_PROGRESS} --output type=cacheonly && "
 		fi
 		CMD="to/sandbox/render.sh && ${PROGRESS_BUILD}${SBX} create --name ${SANDBOX_PREBUILD_NAME} --cpus ${SANDBOX_CPUS} --memory ${SANDBOX_MEMORY} ${SANDBOX_CREATE_OPTS} ${SANDBOX_KIT} && ${SBX} rm --force ${SANDBOX_PREBUILD_NAME}"
 		if [ "${VERBOSE}" == "true" ]; then

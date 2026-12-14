@@ -4,24 +4,27 @@
 
 # Host-side test of the sandbox target's scripts (TO=sandbox; to/sandbox/README.md "TO=sandbox"), run by test.sh like
 # test-run.sh: build.sh, run.sh, status.sh, exec.sh, stop.sh, logs.sh, preflight.sh, .env, .fun, env-local.sh, the kit
-# descriptor (to/sandbox/template/do-agent-aws-sandbox.yaml) and the kit's setup-secrets.sh and cleanup-secrets.sh (in
-# to/sandbox/, the same relative paths) are copied into
+# descriptor (to/sandbox/template/do-agent-aws-sandbox.yaml) and the kit's build-env.sh, setup-secrets.sh and
+# cleanup-secrets.sh (in to/sandbox/, the same relative paths) are copied into
 # ./scratch/test-sandbox (gitignored) with a planted .env.local (TO=sandbox, its own sandbox name, the boards off), stubs
 # of render.sh, kanban.sh, plane.sh and docker.sh in the copy that record that they ran, and sbx, docker and kubectl stubs on
 # PATH
 # that record every call's words and answer as each check plants (sbx ls lists the planted sandbox and two others;
 # create exits 0, or with the OCI exporter error, or with a planted status). No real sbx, docker or kubectl runs,
 # nothing of the checkout is read for a setting or written, and this host needs no KVM: PREFLIGHT_KVM names a planted
-# file. The caller's AWS_BEARER_TOKEN_BEDROCK does not reach the copy: a key there would make setup-secrets.sh write it
-# under the caller's HOME. The sizes the commands must carry are read here from the copied descriptor, independently of
-# preflight.sh.
+# file. The caller's AWS_BEARER_TOKEN_BEDROCK and SBX_KIT_FRONTEND do not reach the copy: a key there would make
+# setup-secrets.sh write it under the caller's HOME. The sizes the commands must carry are read here from the copied
+# descriptor, independently of preflight.sh, and the kit frontend from the copied build-env.sh.
 # Each check FAILS if the property is removed:
 #   1. ./build.sh renders, then builds the kit through the throwaway sandbox: after the preflight's sbx ls -q, render.sh
 #      ran, then sbx create --name <prebuild> --cpus <descriptor> --memory <descriptor> --skills off
 #      ./to/sandbox/app/do-agent-aws-sandbox (the kit path starting with ./), then sbx rm --force <prebuild>; exit 0, no
 #      ERROR line, and docker never ran (SANDBOX_BUILD_PROGRESS=false, as in checks 2 to 8); with the progress log on
-#      (.env's default), render.sh, then docker buildx build of the kit with --progress=plain --output type=cacheonly,
-#      then the same create and rm
+#      (.env's default), render.sh, then docker buildx build of the kit with --build-arg BUILDKIT_SYNTAX=<frontend>
+#      --progress=plain --output type=cacheonly, then the same create and rm - <frontend> the kit frontend pinned by
+#      digest, build-env.sh's SBX_KIT_FRONTEND: the image the descriptor's # syntax= line names, @sha256:<digest>; a
+#      frontend by its tag alone (PLANTED: SBX_KIT_FRONTEND=docker/sandbox-kit:3) stops build.sh with exit 1 and one
+#      ERROR line before docker, render.sh or the create runs
 #   2. a kit build that stops with the OCI exporter error: ./build.sh exits 1 with one ERROR line naming both causes (no
 #      hypervisor; the classic image store) and the README section 'Local sandboxes (hosts with KVM)', and no sbx rm
 #      follows the failed create; a create that exits 7 for another reason: exit 7, one ERROR line with the status and
@@ -72,8 +75,8 @@ cp "${BASE_DIR}/build.sh" "${BASE_DIR}/run.sh" "${BASE_DIR}/status.sh" "${BASE_D
 	"${BASE_DIR}/preflight.sh" "${BASE_DIR}/.env" "${BASE_DIR}/.fun" "${BASE_DIR}/env-local.sh" "${D}/copy/" \
 	|| fail "could not copy the six scripts and the files they read"
 cp "${BASE_DIR}/to/sandbox/template/do-agent-aws-sandbox.yaml" "${D}/copy/to/sandbox/template/" || fail "could not copy the kit descriptor"
-cp "${BASE_DIR}/to/sandbox/setup-secrets.sh" "${BASE_DIR}/to/sandbox/cleanup-secrets.sh" "${D}/copy/to/sandbox/" \
-	|| fail "could not copy the kit's setup-secrets.sh and cleanup-secrets.sh, which run.sh and stop.sh run"
+cp "${BASE_DIR}/to/sandbox/build-env.sh" "${BASE_DIR}/to/sandbox/setup-secrets.sh" "${BASE_DIR}/to/sandbox/cleanup-secrets.sh" "${D}/copy/to/sandbox/" \
+	|| fail "could not copy the kit's build-env.sh, setup-secrets.sh and cleanup-secrets.sh, which build.sh, run.sh and stop.sh run"
 : > "${D}/kvm"
 # the sizes the commands must carry: the descriptor's resources@1, read here on its own (e2e.sh reads it the same way)
 read -r CPUS MEMORY < <(python3 - "${D}/copy/to/sandbox/template/do-agent-aws-sandbox.yaml" << 'PY'
@@ -159,7 +162,7 @@ docker_env()
 	{ echo "export TO=docker"; echo "export CONTAINER=test-sandbox-agent"; echo "export UI_PLANE=false"; echo "export UI_VIBE_KANBAN=false"; echo "export SPOKE_DOCKER=false"; printf '%s\n' "$@"; } > "${D}/copy/.env.local"
 }
 # run <script> [NAME=value...] [-- <arguments>] - ./<script> in the copy with the stubs on PATH, the planted KVM device,
-# none of the caller's AWS_BEARER_TOKEN_BEDROCK, and those variables; its output in ${D}/out, the
+# none of the caller's AWS_BEARER_TOKEN_BEDROCK or SBX_KIT_FRONTEND, and those variables; its output in ${D}/out, the
 # sbx/render.sh/kanban.sh/plane.sh calls in ${D}/calls and the docker/kubectl calls in ${D}/other (one call a line);
 # prints the script's exit status
 run()
@@ -170,7 +173,7 @@ run()
 	[ "$1" == "--" ] && shift
 	rm -f "${D:?}/calls" "${D:?}/other"
 	# CVE_SCAN=false: the docker target's CVE scan at the end of build.sh is test-scan.sh's (docs/manual/supply-chain.md "CVE scan")
-	( cd "${D}/copy" && env -u AWS_BEARER_TOKEN_BEDROCK PATH="${D}/bin:${PATH}" ENV_LOCAL_SETUP=false CVE_SCAN=false PREFLIGHT_KVM="${D}/kvm" STUB_CALLS="${D}/calls" STUB_OTHER="${D}/other" STUB_LS_NAME=test-sandbox-agent "${VARS[@]}" "./${S}" "$@" ) > "${D}/out" 2>&1
+	( cd "${D}/copy" && env -u AWS_BEARER_TOKEN_BEDROCK -u SBX_KIT_FRONTEND PATH="${D}/bin:${PATH}" ENV_LOCAL_SETUP=false CVE_SCAN=false PREFLIGHT_KVM="${D}/kvm" STUB_CALLS="${D}/calls" STUB_OTHER="${D}/other" STUB_LS_NAME=test-sandbox-agent "${VARS[@]}" "./${S}" "$@" ) > "${D}/out" 2>&1
 	echo $?
 }
 out() { tail -3 "${D}/out" | cut -c1-300 | tr '\n' ' '; }
@@ -190,15 +193,28 @@ grep -q "ERROR" "${D}/out" && fail "1: a sound kit build printed an ERROR line: 
 no_other 1
 echo "ok 1 - build.sh: after the preflight, render.sh runs, then sbx create of the throwaway sandbox with --cpus ${CPUS} --memory ${MEMORY} --skills off and the ./ kit path, then its rm --force; exit 0, docker never ran"
 
-# the progress log on (.env's default): the kit's own buildx build into the cache, between render.sh and the create
+# the progress log on (.env's default): the kit's own buildx build into the cache, between render.sh and the create, through
+# the kit frontend pinned by digest - build-env.sh's SBX_KIT_FRONTEND, read here on its own, which must be the image the
+# descriptor's # syntax= line names, at a digest - never that line's tag
+SYNTAX=$(sed -n '1s/^# syntax=//p' "${D}/copy/to/sandbox/template/do-agent-aws-sandbox.yaml")
+FRONTEND=$(sed -n 's/^SBX_KIT_FRONTEND=\${SBX_KIT_FRONTEND:-\(.*\)}$/\1/p' "${D}/copy/to/sandbox/build-env.sh")
+[ -n "${SYNTAX}" ] && echo "${FRONTEND}" | grep -qE "^${SYNTAX}@sha256:[0-9a-f]{64}\$" \
+	|| fail "1: build-env.sh does not pin the descriptor's kit frontend '${SYNTAX}' by digest: '${FRONTEND}'"
 local_env "export SANDBOX_BUILD_PROGRESS=plain"
 RC=$(run build.sh)
 [ "${RC}" == "0" ] || fail "1: build.sh with the progress log exited ${RC} (expected 0): $(out)"
 [ "$(calls | tr '\n' ' ')" == "sbx|ls|-q| render.sh| ${CREATE_PRE} sbx|rm|--force|test-sandbox-agent-prebuild| " ] \
 	|| fail "1: with the progress log the sbx calls changed: $(calls | tr '\n' ' ')"
-[ "$(cat "${D}/other" 2> /dev/null)" == "docker|buildx|build|./to/sandbox/app/do-agent-aws-sandbox|-f|./to/sandbox/app/do-agent-aws-sandbox/do-agent-aws-sandbox.yaml|--provenance=false|--sbom=false|--progress=plain|--output|type=cacheonly|" ] \
-	|| fail "1: with the progress log the docker call is not the kit's cache-only buildx build: $(tr '\n' ' ' < "${D}/other" 2> /dev/null)"
-echo "ok 1b - build.sh with SANDBOX_BUILD_PROGRESS=plain: the kit's buildx build with --progress=plain into the cache only, then the same create and rm"
+[ "$(cat "${D}/other" 2> /dev/null)" == "docker|buildx|build|./to/sandbox/app/do-agent-aws-sandbox|-f|./to/sandbox/app/do-agent-aws-sandbox/do-agent-aws-sandbox.yaml|--build-arg|BUILDKIT_SYNTAX=${FRONTEND}|--provenance=false|--sbom=false|--progress=plain|--output|type=cacheonly|" ] \
+	|| fail "1: with the progress log the docker call is not the kit's cache-only buildx build through the kit frontend pinned by digest (--build-arg BUILDKIT_SYNTAX=${FRONTEND}): $(tr '\n' ' ' < "${D}/other" 2> /dev/null)"
+# PLANTED: the frontend by its tag alone
+RC=$(run build.sh SBX_KIT_FRONTEND=docker/sandbox-kit:3)
+[ "${RC}" == "1" ] || fail "1: build.sh exited ${RC} with the kit frontend by its tag alone (expected 1): $(out)"
+[ "$(grep -c '^build.sh: ERROR' "${D}/out")" == "1" ] && grep -q '^build.sh: ERROR - the kit frontend SBX_KIT_FRONTEND=docker/sandbox-kit:3 is not pinned by digest' "${D}/out" \
+	|| fail "1: no one ERROR line naming the kit frontend that is not pinned by digest: $(out)"
+[ -e "${D}/other" ] && fail "1: docker ran with the kit frontend by its tag alone: $(tr '\n' ' ' < "${D}/other")"
+[ "$(calls | tr '\n' ' ')" == "sbx|ls|-q| " ] || fail "1: build.sh rendered or created with the kit frontend by its tag alone: $(calls | tr '\n' ' ')"
+echo "ok 1b - build.sh with SANDBOX_BUILD_PROGRESS=plain: the kit's buildx build through the frontend pinned by digest (${FRONTEND%%@*}@sha256:$(echo "${FRONTEND##*@sha256:}" | cut -c1-12)... as BUILDKIT_SYNTAX) with --progress=plain into the cache only, then the same create and rm; the frontend by its tag alone: exit 1, one ERROR line, nothing rendered, built or created"
 local_env
 
 # --- 2. a kit build that fails says so ---
