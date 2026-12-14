@@ -3,15 +3,18 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Host-side test of the sandbox target's scripts (TO=sandbox; to/sandbox/README.md "TO=sandbox"), run by test.sh like
-# test-run.sh: build.sh, run.sh, status.sh, exec.sh, stop.sh, logs.sh, preflight.sh, .env, .fun, env-local.sh and the kit
-# descriptor (to/sandbox/template/do-agent-aws-sandbox.yaml, at the same relative path) are copied into
+# test-run.sh: build.sh, run.sh, status.sh, exec.sh, stop.sh, logs.sh, preflight.sh, .env, .fun, env-local.sh, the kit
+# descriptor (to/sandbox/template/do-agent-aws-sandbox.yaml) and the kit's setup-secrets.sh and cleanup-secrets.sh (in
+# to/sandbox/, the same relative paths) are copied into
 # ./scratch/test-sandbox (gitignored) with a planted .env.local (TO=sandbox, its own sandbox name, the boards off), stubs
 # of render.sh, kanban.sh, plane.sh and docker.sh in the copy that record that they ran, and sbx, docker and kubectl stubs on
 # PATH
 # that record every call's words and answer as each check plants (sbx ls lists the planted sandbox and two others;
 # create exits 0, or with the OCI exporter error, or with a planted status). No real sbx, docker or kubectl runs,
 # nothing of the checkout is read for a setting or written, and this host needs no KVM: PREFLIGHT_KVM names a planted
-# file. The sizes the commands must carry are read here from the copied descriptor, independently of preflight.sh.
+# file. The caller's AWS_BEARER_TOKEN_BEDROCK does not reach the copy: a key there would make setup-secrets.sh write it
+# under the caller's HOME. The sizes the commands must carry are read here from the copied descriptor, independently of
+# preflight.sh.
 # Each check FAILS if the property is removed:
 #   1. ./build.sh renders, then builds the kit through the throwaway sandbox: after the preflight's sbx ls -q, render.sh
 #      ran, then sbx create --name <prebuild> --cpus <descriptor> --memory <descriptor> --skills off
@@ -23,16 +26,23 @@
 #      hypervisor; the classic image store) and the README section 'Local sandboxes (hosts with KVM)', and no sbx rm
 #      follows the failed create; a create that exits 7 for another reason: exit 7, one ERROR line with the status and
 #      the sbx rm command for a sandbox left behind
-#   3. ./run.sh creates the sandbox: sbx create --name <name> --cpus <descriptor> --memory <descriptor> --skills off
-#      ./to/sandbox/app/do-agent-aws-sandbox, exit 0, no ERROR line, and the two next commands printed (./exec.sh and
-#      sbx run --name <name>); ./run.sh <command> adds sbx exec -it <name> <command> with the words intact (bash -c
-#      'echo $HOME; touch planted-arg' is three words, nothing of it run on the host) and exits with the command's
-#      status (3), no next-commands line; a create that exits 125 makes ./run.sh exit 125 with one ERROR line and no exec
+#   3. ./run.sh creates the sandbox: the copy's setup-secrets.sh runs first (no key in the environment: its VERBOSE line
+#      comes before the create's output, and it calls nothing), then
+#      sbx create --name <name> --cpus <descriptor> --memory <descriptor> --skills off
+#      ./to/sandbox/app/do-agent-aws-sandbox, then sbx port publish <name> 127.0.0.1:<PORT_EXTERNAL_HOME>:<PORT_INTERNAL_HOME>
+#      (PLANTED: two different ports; the home page on loopback only), then the keep-alive session sbx exec <name> sleep
+#      infinity, which run.sh leaves in the background (waited for here), exit 0, no ERROR line, and the two next
+#      commands printed (./exec.sh and sbx run --name <name>); ./run.sh <command> runs the same create and publish, then
+#      sbx exec -it <name> <command> with the words intact (bash -c 'echo $HOME; touch planted-arg' is three words,
+#      nothing of it run on the host) and exits with the command's status (3), no next-commands line; a create that
+#      exits 125 makes ./run.sh exit 125 with one ERROR line and no publish and no exec
 #   4. ./status.sh runs sbx ls and prints the header and the planted sandbox's line, not the lines of a sandbox whose
 #      name starts with the same letters or of another sandbox
 #   5. ./exec.sh with no argument runs sbx exec -it <name> sh -c '...bash...'; with arguments, sbx exec -it <name>
 #      <args>; -s injects -e TMUX_AUTO_ATTACH=false before the name, alone and with a command
-#   6. ./stop.sh runs sbx rm --force <name> and nothing else: no kanban.sh, docker.sh or plane.sh teardown, no docker
+#   6. ./stop.sh runs sbx rm --force <name> and nothing else: no kanban.sh, docker.sh or plane.sh teardown, no docker;
+#      then cleanup-secrets.sh removes the sandbox's token script and leaves another sandbox's (PLANTED, under a HOME of
+#      the test's own)
 #   7. ./logs.sh prints one line saying a sandbox has no log stream to follow and naming sbx run --name <name> and
 #      ./exec.sh, exits 0 and calls no sbx command; and none of the six scripts called docker or kubectl under
 #      TO=sandbox in checks 1 to 7
@@ -62,6 +72,8 @@ cp "${BASE_DIR}/build.sh" "${BASE_DIR}/run.sh" "${BASE_DIR}/status.sh" "${BASE_D
 	"${BASE_DIR}/preflight.sh" "${BASE_DIR}/.env" "${BASE_DIR}/.fun" "${BASE_DIR}/env-local.sh" "${D}/copy/" \
 	|| fail "could not copy the six scripts and the files they read"
 cp "${BASE_DIR}/to/sandbox/template/do-agent-aws-sandbox.yaml" "${D}/copy/to/sandbox/template/" || fail "could not copy the kit descriptor"
+cp "${BASE_DIR}/to/sandbox/setup-secrets.sh" "${BASE_DIR}/to/sandbox/cleanup-secrets.sh" "${D}/copy/to/sandbox/" \
+	|| fail "could not copy the kit's setup-secrets.sh and cleanup-secrets.sh, which run.sh and stop.sh run"
 : > "${D}/kvm"
 # the sizes the commands must carry: the descriptor's resources@1, read here on its own (e2e.sh reads it the same way)
 read -r CPUS MEMORY < <(python3 - "${D}/copy/to/sandbox/template/do-agent-aws-sandbox.yaml" << 'PY'
@@ -80,8 +92,11 @@ cat > "${D}/bin/sbx" << 'EOF2'
 #!/bin/bash
 # test-sandbox.sh's sbx: records its words; `ls` lists the planted sandbox ${STUB_LS_NAME} between two others (or fails
 # with STUB_DAEMON_DOWN set); `create` exits 0 and says it reused the kit, or prints the OCI exporter error and exits 1
-# with STUB_OCI_ERROR set, or exits ${STUB_CREATE_RC}; `exec` runs nothing and exits ${STUB_EXEC_RC:-0}; `rm` exits 0
-{ printf 'sbx|'; printf '%s|' "$@"; echo; } >> "${STUB_CALLS}"
+# with STUB_OCI_ERROR set, or exits ${STUB_CREATE_RC}; `exec` runs nothing and exits ${STUB_EXEC_RC:-0}; `rm` exits 0.
+# The call's line goes out in one write: run.sh's keep-alive sbx exec runs in the background, and check 3 reads its line
+# as soon as it is there
+printf -v W '%s|' "$@"
+printf 'sbx|%s\n' "${W}" >> "${STUB_CALLS}"
 case "$1" in
 	ls)
 		[ -n "${STUB_DAEMON_DOWN}" ] && { echo "Error: not signed in" >&2; exit 1; }
@@ -143,9 +158,10 @@ docker_env()
 {
 	{ echo "export TO=docker"; echo "export CONTAINER=test-sandbox-agent"; echo "export UI_PLANE=false"; echo "export UI_VIBE_KANBAN=false"; echo "export SPOKE_DOCKER=false"; printf '%s\n' "$@"; } > "${D}/copy/.env.local"
 }
-# run <script> [NAME=value...] [-- <arguments>] - ./<script> in the copy with the stubs on PATH, the planted KVM device
-# and those variables; its output in ${D}/out, the sbx/render.sh/kanban.sh/plane.sh calls in ${D}/calls and the
-# docker/kubectl calls in ${D}/other (one call a line); prints the script's exit status
+# run <script> [NAME=value...] [-- <arguments>] - ./<script> in the copy with the stubs on PATH, the planted KVM device,
+# none of the caller's AWS_BEARER_TOKEN_BEDROCK, and those variables; its output in ${D}/out, the
+# sbx/render.sh/kanban.sh/plane.sh calls in ${D}/calls and the docker/kubectl calls in ${D}/other (one call a line);
+# prints the script's exit status
 run()
 {
 	local S=$1 VARS=()
@@ -154,7 +170,7 @@ run()
 	[ "$1" == "--" ] && shift
 	rm -f "${D:?}/calls" "${D:?}/other"
 	# CVE_SCAN=false: the docker target's CVE scan at the end of build.sh is test-scan.sh's (docs/manual/supply-chain.md "CVE scan")
-	( cd "${D}/copy" && env PATH="${D}/bin:${PATH}" ENV_LOCAL_SETUP=false CVE_SCAN=false PREFLIGHT_KVM="${D}/kvm" STUB_CALLS="${D}/calls" STUB_OTHER="${D}/other" STUB_LS_NAME=test-sandbox-agent "${VARS[@]}" "./${S}" "$@" ) > "${D}/out" 2>&1
+	( cd "${D}/copy" && env -u AWS_BEARER_TOKEN_BEDROCK PATH="${D}/bin:${PATH}" ENV_LOCAL_SETUP=false CVE_SCAN=false PREFLIGHT_KVM="${D}/kvm" STUB_CALLS="${D}/calls" STUB_OTHER="${D}/other" STUB_LS_NAME=test-sandbox-agent "${VARS[@]}" "./${S}" "$@" ) > "${D}/out" 2>&1
 	echo $?
 }
 out() { tail -3 "${D}/out" | cut -c1-300 | tr '\n' ' '; }
@@ -202,19 +218,31 @@ grep -qxF "build.sh: ERROR - the kit build exited 7 (the lines above name the ca
 no_other 2
 echo "ok 2 - build.sh on the OCI exporter error: exit 1, one ERROR line with both causes, the cloud alternative and the README section, no rm after the failed create; a create exiting 7: exit 7, one ERROR line with the status and the rm command"
 
-# --- 3. run.sh creates the sandbox, and an interactive run ---
+# --- 3. run.sh creates the sandbox, publishes the home page on loopback, and an interactive run ---
+# PLANTED: the two ports differ, so the order of the mapping shows; VERBOSE=true (.env's default) for setup-secrets.sh's line
+local_env "export PORT_EXTERNAL_HOME=18123" "export PORT_INTERNAL_HOME=18456" "export VERBOSE=true"
+PUBLISH="sbx|port|publish|test-sandbox-agent|127.0.0.1:18123:18456|"
+KEEPALIVE="sbx|exec|test-sandbox-agent|sleep|infinity|"
 RC=$(run run.sh)
 [ "${RC}" == "0" ] || fail "3: run.sh exited ${RC} on a sound create (expected 0): $(out)"
+# the keep-alive session is a background sbx exec that run.sh does not wait for: wait for its call here (5 s at most),
+# so that it is asserted and never lands in the next run's calls
+for _ in $(seq 1 50); do grep -qxF "${KEEPALIVE}" "${D}/calls" 2> /dev/null && break; sleep 0.1; done
 grep -q "ERROR" "${D}/out" && fail "3: a sound create printed an ERROR line: $(grep ERROR "${D}/out")"
-[ "$(calls | tr '\n' ' ')" == "sbx|ls|-q| ${CREATE} " ] || fail "3: the start is not the preflight's ls and one sbx create with the descriptor's sizes and the ./ kit path: $(calls | tr '\n' ' ')"
+[ "$(calls | tr '\n' ' ')" == "sbx|ls|-q| ${CREATE} ${PUBLISH} ${KEEPALIVE} " ] \
+	|| fail "3: the start is not the preflight's ls, one sbx create with the descriptor's sizes and the ./ kit path, the home page published on 127.0.0.1 only (${PUBLISH}) and the keep-alive session (${KEEPALIVE}): $(calls | tr '\n' ' ')"
+grep -q "^WARNING: could not publish the home page" "${D}/out" && fail "3: a sound publish printed its WARNING: $(grep '^WARNING' "${D}/out")"
+SETUP_AT=$(grep -n '^setup-secrets.sh: no AWS_BEARER_TOKEN_BEDROCK in environment' "${D}/out" | head -1 | cut -d: -f1)
+CREATE_AT=$(grep -n 'kit do-agent-aws-sandbox unchanged, reusing' "${D}/out" | head -1 | cut -d: -f1)
+[ -n "${SETUP_AT}" ] && [ -n "${CREATE_AT}" ] && [ "${SETUP_AT}" -lt "${CREATE_AT}" ] || fail "3: run.sh did not run setup-secrets.sh before the create: $(out)"
 grep -qxF "${NEXT}" "${D}/out" || fail "3: the two next commands (./exec.sh, sbx run --name) are not printed: $(out)"
 # PLANTED: a command whose words the host shell would expand and run; the stub's exec exits 3
 RC=$(run run.sh STUB_EXEC_RC=3 -- bash -c 'echo $HOME; touch planted-arg')
 [ "${RC}" == "3" ] || fail "3: an interactive run whose command exits 3 made run.sh exit ${RC}: $(out)"
 grep -q "ERROR" "${D}/out" && fail "3: an interactive run's own exit status was reported as an ERROR: $(grep ERROR "${D}/out")"
 grep -qF "${NEXT}" "${D}/out" && fail "3: an interactive run printed the detached run's next commands"
-[ "$(calls | tr '\n' '~')" == "sbx|ls|-q|~${CREATE}~sbx|exec|-it|test-sandbox-agent|bash|-c|echo \$HOME; touch planted-arg|~" ] \
-	|| fail "3: the interactive run is not the create followed by sbx exec -it <name> with the command's three words: $(calls | tr '\n' ' ')"
+[ "$(calls | tr '\n' '~')" == "sbx|ls|-q|~${CREATE}~${PUBLISH}~sbx|exec|-it|test-sandbox-agent|bash|-c|echo \$HOME; touch planted-arg|~" ] \
+	|| fail "3: the interactive run is not the create and the publish followed by sbx exec -it <name> with the command's three words: $(calls | tr '\n' ' ')"
 [ -e "${D}/copy/planted-arg" ] && fail "3: the interactive run's command ran on the host (planted-arg was created there)"
 RC=$(run run.sh STUB_CREATE_RC=125)
 [ "${RC}" == "125" ] || fail "3: run.sh exited ${RC} when the create exited 125 (expected 125): $(out)"
@@ -222,9 +250,10 @@ grep -q "planted create failure" "${D}/out" || fail "3: sbx's own error is not i
 grep -qxF "run.sh: ERROR - the start command exited 125 (the lines above name the cause); fix it, then ./stop.sh && ./run.sh" "${D}/out" \
 	|| fail "3: no ERROR line naming the create's exit 125: $(out)"
 [ "$(grep -c 'ERROR' "${D}/out")" == "1" ] || fail "3: not exactly one ERROR line when the create exited 125: $(grep ERROR "${D}/out" | tr '\n' ' ')"
+calls | grep -q '^sbx|port|' && fail "3: sbx port publish ran after a create that failed: $(calls | tr '\n' ' ')"
 calls | grep -q '^sbx|exec|' && fail "3: sbx exec ran after a create that failed"
 no_other 3
-echo "ok 3 - run.sh: one sbx create with --cpus ${CPUS} --memory ${MEMORY} --skills off and the ./ kit path, exit 0, the two next commands printed; an interactive run adds sbx exec -it <name> with the command's words intact, nothing of it run on the host, and exits with its status (3); a create exiting 125: exit 125, one ERROR line, no exec"
+echo "ok 3 - run.sh: setup-secrets.sh, then one sbx create with --cpus ${CPUS} --memory ${MEMORY} --skills off and the ./ kit path, sbx port publish <name> 127.0.0.1:18123:18456 (loopback only) and the keep-alive sbx exec <name> sleep infinity, exit 0, the two next commands printed; an interactive run: the create and the publish, then sbx exec -it <name> with the command's words intact, nothing of it run on the host, and its status (3); a create exiting 125: exit 125, one ERROR line, no publish, no exec"
 
 # --- 4. status.sh ---
 RC=$(run status.sh)
@@ -251,11 +280,16 @@ no_other 5
 echo "ok 5 - exec.sh: a shell in the sandbox by default, the command given otherwise, -s injected before the sandbox name alone and with a command"
 
 # --- 6. stop.sh ---
-RC=$(run stop.sh)
+# PLANTED: the sandbox's token script, as setup-secrets.sh writes it, and another sandbox's, under a HOME of the test's own
+TOKENS=${D}/home/.local/share/sbx-bedrock
+mkdir -p "${TOKENS}" && echo planted > "${TOKENS}/token-test-sandbox-agent.sh" && echo planted > "${TOKENS}/token-other-sandbox.sh"
+RC=$(run stop.sh HOME="${D}/home")
 [ "${RC}" == "0" ] || fail "6: stop.sh exited ${RC} (expected 0): $(out)"
 [ "$(calls | tr '\n' ' ')" == "sbx|rm|--force|test-sandbox-agent| " ] || fail "6: stop.sh did not run exactly sbx rm --force <name> (a kanban.sh, docker.sh or plane.sh teardown?): $(calls | tr '\n' ' ')"
+[ -e "${TOKENS}/token-test-sandbox-agent.sh" ] && fail "6: stop.sh left the sandbox's token script (cleanup-secrets.sh): $(out)"
+[ -e "${TOKENS}/token-other-sandbox.sh" ] || fail "6: stop.sh removed another sandbox's token script"
 no_other 6
-echo "ok 6 - stop.sh runs sbx rm --force <name> and nothing else"
+echo "ok 6 - stop.sh runs sbx rm --force <name> and nothing else, then removes the sandbox's token script (cleanup-secrets.sh) and leaves another sandbox's"
 
 # --- 7. logs.sh, and no docker or kubectl in checks 1 to 7 ---
 RC=$(run logs.sh)
