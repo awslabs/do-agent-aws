@@ -81,13 +81,21 @@ Bash call); `--dangerously-skip-permissions`, set in `.env.local` as `SLACK_CHAT
 their prompt on stdin so no override of the claude options can swallow it.
 
 **Who may drive the agent.** The watcher (`/agent/slack-watch.sh`) puts in the inbox only the messages of the people
-`SLACK_ALLOWED_USERS` names - comma-separated Slack user IDs (`U...` or `W...`, a person's "Copy member ID"), or the one word
-`anyone` for every person in the channels. Empty, the shipped default, takes no one's message and says so in the watch log
-(`WARNING: SLACK_ALLOWED_USERS is empty ...`), so a Slack-connected agent answers nobody until the operator names who may
-drive it. Another bot's message (a `bot_id`, or subtype `bot_message`) never reaches the inbox; the agent's own posts do,
-and the responder and the loop skip them. A message that is not taken still moves the cursor and still
-registers its thread, so an allowed person's reply in a stranger's thread is taken; each run's line counts what it did not
-take (`test-slack-senders.sh`). With the opt-in above, every person `SLACK_ALLOWED_USERS` names can have the responder run
+`SLACK_ALLOWED_USERS` names - Slack user IDs (`U...` or `W...`, a person's "Copy member ID"), separated by commas or blanks.
+For every person in the channels, set `*` or the one word `anyone`: both are accepted and mean the same (`anyone` only as
+the whole value; a `*` may stand beside IDs). Every person in the channels includes, in a shared channel, the members of
+other workspaces. Empty, the shipped default, takes no one's message, so a Slack-connected agent answers nobody until the
+operator names who may drive it. A value with any other word (a lower-case or mistyped ID, `anyone` beside an ID) stops
+the watch with an error that names the setting, and the setup doctor reports it as a gap
+(`/agent/doctor.sh --check slack`). The watch log (the responder's `/wd/slack/chat-watch.log`, the loop's
+`/wd/loop/slack-watch.log`) says when the list decided a person's message:
+`WARNING: SLACK_ALLOWED_USERS is empty ...` when one was left out, and
+`WARNING: SLACK_ALLOWED_USERS holds * (or is anyone) ...` when one was taken with the list open to everyone. Another bot's
+message (a `bot_id`, or subtype `bot_message`) never reaches the inbox; the agent's own posts do, and the responder and the
+loop skip them. A message that is not taken still moves the cursor and still registers its thread, so an allowed person's
+reply in a stranger's thread is taken; each run's summary line counts what it did not take and names the list's state
+(`left_out=<n> allowlist=none|everyone|<n>`, also in `/wd/slack/last-watch`; `test-slack-senders.sh`,
+`test-slack-permissions.sh`). With the opt-in above, every person `SLACK_ALLOWED_USERS` admits can have the responder run
 commands in the container, with the container's credentials, and a long reply holds the responder's queue (status, goals
 and help included) for up to its timeout, since replies are answered one at a time.
 `/agent/slack-status.sh` shows configuration, the four gates, cursors, and inbox depth without ever printing the

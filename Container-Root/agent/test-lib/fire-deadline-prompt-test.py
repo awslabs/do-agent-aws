@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 """fire-deadline-prompt-test.py - offline render test (kb-0198) of loop.sh's fire_deadline (G133, the fire timeouts fix):
 the function is cut out of loop.sh and run through `bash -s` with fixture epochs, so the TIME BUDGET sentence both worker
 prompts carry (DEADLINE_PROMPT) renders with the kill time, the "<N> s after its start" figure and the persist-by time,

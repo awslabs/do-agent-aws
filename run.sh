@@ -147,6 +147,44 @@ case "${TO}" in
 		;;
 esac
 
+# What the host runs is read-only inside (SECURITY.md "Security model", .env "Volume map"): the checkout (every host
+# script sources its .env and .env.local), ~/.aws (the host's aws runs its config's credential_process) and ~/.kube (the
+# host's kubectl runs a kubeconfig's exec plugins). Two operator opt-ins in .env.local mount them read-write again, and
+# with either one on, a command in the container can make this host run code as the operator: MOUNT_CHECKOUT_RW=true
+# (the docker target's VOL_MAP, and the compose file that the compose and swarm targets render) and
+# MOUNT_CREDENTIALS_RW=true (the docker target's VOL_MAP only: the compose file mounts no host credentials). Each is one
+# WARNING on stderr at every start of a target it affects, and the start goes on as before; kubernetes and the sandbox
+# mount neither
+case "${TO}" in
+	"kubernetes"|"sandbox") ;;
+	*)
+		if [ "${MOUNT_CHECKOUT_RW}" == "true" ]; then
+			echo "WARNING: MOUNT_CHECKOUT_RW=true - the checkout is mounted read-write in the agent container: a command in it can change this checkout's .env.local, .env and scripts, which the next ./run.sh, ./stop.sh or other host script runs as you on this host. Keep it false unless nothing untrusted can reach the agent (SECURITY.md \"Security model\")" >&2
+		fi
+		if [ "${MOUNT_CREDENTIALS_RW}" == "true" ] && [ "${TO}" != "compose" ] && [ "${TO}" != "swarm" ]; then
+			echo "WARNING: MOUNT_CREDENTIALS_RW=true - ~/.aws and ~/.kube (each one this host has) are mounted read-write in the agent container: a command in it can add a credential_process to ~/.aws/config or an exec plugin to a kubeconfig, which this host's aws and kubectl then run as you. Keep it false and run aws sso login and kubeconfig changes on the host (SECURITY.md \"Security model\")" >&2
+		fi
+		;;
+esac
+
+# no-new-privileges (SECURITY.md "Security model"): no process in the agent container gains privileges through a setuid or
+# setgid binary. The compose file (security_opt) and the kubernetes pod (allowPrivilegeEscalation: false) keep it fixed; on
+# the docker target it is .env's AGENT_SECURITY_OPTS, which .env.local can empty or replace for a host on the snap package
+# of Docker (.env AGENT_SECURITY_OPTS). A value without the option - as docker reads it: --security-opt, then
+# no-new-privileges alone or with a true value; a false value after it turns it off again - is one WARNING on stderr at
+# every start, and the start goes on as before
+case "${TO}" in
+	"compose"|"swarm"|"kubernetes"|"sandbox") ;;
+	*)
+		NNP_ON='(^|[[:space:]])--security-opt(=|[[:space:]]+)no-new-privileges([:=](1|t|T|true|True|TRUE))?([[:space:]]|$)'
+		NNP_OFF='(^|[[:space:]=])no-new-privileges[:=](0|f|F|false|False|FALSE)([[:space:]]|$)'
+		if ! [[ "${AGENT_SECURITY_OPTS}" =~ ${NNP_ON} ]] || [[ "${AGENT_SECURITY_OPTS}" =~ ${NNP_OFF} ]]; then
+			echo "WARNING: AGENT_SECURITY_OPTS=\"${AGENT_SECURITY_OPTS}\" lacks --security-opt no-new-privileges - the agent container starts without it, so a process in it can gain privileges through a setuid or setgid binary. The setting is there for the snap package of Docker, whose AppArmor profile makes the kernel refuse the container's first exec with the option; the fix that keeps the protection is the docker-ce engine in place of the snap, and then no AGENT_SECURITY_OPTS in .env.local (.env AGENT_SECURITY_OPTS, SECURITY.md \"Security model\")" >&2
+		fi
+		unset NNP_ON NNP_OFF
+		;;
+esac
+
 # the networks the agent container joins once it runs (the kanban board's, on the docker target with NETWORK set; the
 # docker spoke's build substrate's internal one, on the docker target while the substrate is up): run.sh's own, never a
 # value from the caller's environment. Each join is a direct docker call: nothing in it is eval'd

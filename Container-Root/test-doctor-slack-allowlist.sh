@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 
 # Unit test of the doctor's slack row on who may instruct the agent (/agent/doctor.sh --check slack; README.md "Slack
 # connectivity", "Setup doctor"; H-4): SLACK_ALLOWED_USERS is the list of people whose messages reach the agent, and the
@@ -26,6 +28,16 @@
 #   7. no intake at all - SLACK_WATCH_ENABLED=false and SLACK_CHAT_ENABLED=false, a post-only deployment - with the list
 #      empty -> PASS saying no intake runs and the list is not in use (facts "none (no intake runs: post-only)"); the watch
 #      gate off alone (the chat responder runs the watch as its own intake), or the chat gate true, is still the allowlist GAP
+#   8. SLACK_ALLOWED_USERS=anyone -> PASS, every person in the channels, as the watch makes the word the * (never "1
+#      person(s)"); the row names the word, the facts read "everyone in the channels (*)"
+#   9. a value the watch refuses to start on - a word that is not a user id ("foo", "U0ALICE,bob", "u0lower") or anyone
+#      beside an id - is never a PASS: exit 1, "GAP SLACK_ALLOWED_USERS is not valid, so the watch refuses to start ...",
+#      naming the word; the remedy carries the ids line, the * as a comment and the restart; facts "invalid (...)"; with the
+#      intake gates off too, and behind a connection gap the facts still say invalid
+#  10. the doctor and slack-watch.sh beside it refuse the same values: each value of a table (empty, anyone with and without
+#      a blank or a CR beside it, *, ids split by blanks, commas, a CR, a vertical tab, a semicolon, lower case) is run through
+#      the watch - a planted token, a closed local port, nothing sent - which either stops at its SLACK_ALLOWED_USERS check
+#      or gets past it to auth.test, and the doctor's facts read invalid exactly for the values the watch stops on
 
 D=$(mktemp -d)
 BASE_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -178,5 +190,72 @@ T3=$(tree f-chat-true)
 doctor "${T3}" SLACK_ALLOWED_USERS= SLACK_WATCH_ENABLED=false SLACK_CHAT_ENABLED=true
 [ "${RC}" == "1" ] && row "${T3}" | grep -q "^GAP .*nobody is allowed to instruct the agent" || fail "SLACK_CHAT_ENABLED=true with the watch gate off: exit ${RC}, the row reads '$(row "${T3}")'"
 echo "ok 7 - both intake gates off (post-only) with the list empty: ${R}; the watch gate off alone, or the chat gate true, is still the allowlist gap"
+
+# --- 8. the word anyone: the watch makes it the *, so every person - never "1 person(s)" ---
+T=$(tree g)
+doctor "${T}" SLACK_ALLOWED_USERS=anyone
+R=$(row "${T}")
+[ "${RC}" == "0" ] || fail "SLACK_ALLOWED_USERS=anyone: expected PASS (exit 0), got ${RC}: ${R} $(cat "${T}/err")"
+echo "${R}" | grep -q "^PASS .*token, scopes and 2 channel(s) proven.*every person in the channels may instruct the agent (SLACK_ALLOWED_USERS=anyone, the same as \*)" \
+	|| fail "SLACK_ALLOWED_USERS=anyone: the row reads '${R}' (the watch admits every person in SLACK_CHANNELS for it)"
+F=$(fact "${T}")
+[ "${F}" == "everyone in the channels (*)" ] || fail "SLACK_ALLOWED_USERS=anyone: facts.allowed_users is '${F}'"
+echo "ok 8 - SLACK_ALLOWED_USERS=anyone: ${R}; facts.allowed_users '${F}'"
+
+# --- 9. a value the watch refuses to start on: never a PASS ---
+for V in "foo" "U0ALICE,bob" "anyone,U0ALICE" "u0lower"; do
+	T=$(tree "h-$(printf '%s' "${V}" | tr -c 'A-Za-z0-9' '_')")
+	doctor "${T}" SLACK_ALLOWED_USERS="${V}"
+	R=$(row "${T}")
+	[ "${RC}" == "1" ] || fail "SLACK_ALLOWED_USERS='${V}': expected exit 1 (the watch refuses the value), got ${RC}: ${R}"
+	echo "${R}" | grep -q "^GAP .*SLACK_ALLOWED_USERS is not valid, so the watch refuses to start and no message reaches the agent: .*(token, scopes and 2 channel(s) proven" \
+		|| fail "SLACK_ALLOWED_USERS='${V}': the row reads '${R}'"
+	case "${V}" in
+	anyone,*) echo "${R}" | grep -q "the word anyone counts only as the whole value" || fail "SLACK_ALLOWED_USERS='${V}': the row does not say anyone must stand alone: '${R}'" ;;
+	*) W=$(printf '%s' "${V}" | tr ',' '\n' | grep -vxE '[UW][A-Z0-9]{2,}' | head -1)
+	   echo "${R}" | grep -qF "'${W}' is not a Slack user ID" || fail "SLACK_ALLOWED_USERS='${V}': the row does not name the word '${W}': '${R}'" ;;
+	esac
+	grep -qF 'export SLACK_ALLOWED_USERS=<user id>,<user id>' "${T}/out" && grep -qF '# or, to admit every person in SLACK_CHANNELS knowingly: export SLACK_ALLOWED_USERS=*' "${T}/out" \
+		&& grep -qF './stop.sh && ./run.sh' "${T}/out" || fail "SLACK_ALLOWED_USERS='${V}': the remedy lacks the ids line, the * comment or the restart"
+	F=$(fact "${T}")
+	[ "${F}" == "invalid (the watch refuses to start: no message reaches the agent)" ] || fail "SLACK_ALLOWED_USERS='${V}': facts.allowed_users is '${F}'"
+done
+T=$(tree h-post-only)
+doctor "${T}" SLACK_ALLOWED_USERS=foo SLACK_WATCH_ENABLED=false SLACK_CHAT_ENABLED=false
+[ "${RC}" == "1" ] && row "${T}" | grep -q "^GAP .*SLACK_ALLOWED_USERS is not valid" || fail "an invalid value with both intake gates off: exit ${RC}, the row reads '$(row "${T}")'"
+T=$(tree h-token-gap)
+doctor "${T}" SLACK_ALLOWED_USERS=foo STUB_GAP=token
+[ "${RC}" == "1" ] && row "${T}" | grep -q "^GAP .*slack-doctor.sh token: invalid_auth" && [ "$(fact "${T}")" == "invalid (the watch refuses to start: no message reaches the agent)" ] \
+	|| fail "an invalid value behind a token gap: exit ${RC}, the row reads '$(row "${T}")', facts '$(fact "${T}")'"
+echo "ok 9 - a value the watch refuses ('foo', 'U0ALICE,bob', 'anyone,U0ALICE', 'u0lower') is a GAP naming SLACK_ALLOWED_USERS and the word, never a PASS; also with the intake gates off; behind a connection gap the facts say invalid"
+
+# --- 10. the doctor and the watch refuse the same values ---
+WATCH=${AGENT_DIR}/slack-watch.sh
+[ -f "${WATCH}" ] || fail "slack-watch.sh is not beside the doctor (${WATCH})"
+N10=0
+for V in "" "anyone" " anyone" $'anyone\r' "anyone,U0ALICE" "*" "U0ALICE, *" $'U0ALICE,*\r' "U0ALICE U0BOB" $'U0ALICE,\tU0BOB' \
+	$'U0ALICE\vU0BOB' "U0ALICE;U0BOB" "foo" "U0ALICE,bob" "u0lower" "W0ALICE,U0BOB"; do
+	N10=$((N10 + 1))
+	S=${D}/watch-${N10}
+	mkdir -p "${S}"
+	# a planted token and one channel against a closed local port: a value the watch accepts gets past its check and fails at
+	# auth.test (curl cannot connect; nothing is sent anywhere), a value it refuses stops before any call
+	env SLACK_ALLOWED_USERS="${V}" SLACK_BOT_TOKEN=xoxb-planted-not-a-secret SLACK_CHANNELS=C0TESTA SLACK_API_BASE=http://127.0.0.1:9 \
+		SLACK_DIR="${S}" bash "${WATCH}" > "${S}/out" 2> "${S}/err" && fail "10: the watch exited 0 for '${V}' against a closed port: $(cat "${S}/err")"
+	if grep -q '^ERROR: SLACK_ALLOWED_USERS' "${S}/err"; then
+		WATCH_SAYS=refused
+	elif grep -q '^ERROR: curl to http://127.0.0.1:9/auth.test failed' "${S}/err"; then
+		WATCH_SAYS=accepted
+	else
+		fail "10: the watch stopped before or after its SLACK_ALLOWED_USERS check for '${V}' (it needs node and flock): $(cat "${S}/err")"
+	fi
+	T=$(tree "i-${N10}")
+	doctor "${T}" SLACK_ALLOWED_USERS="${V}"
+	F=$(fact "${T}")
+	DOCTOR_SAYS=accepted
+	case "${F}" in invalid*) DOCTOR_SAYS=refused ;; esac
+	[ "${WATCH_SAYS}" == "${DOCTOR_SAYS}" ] || fail "10: SLACK_ALLOWED_USERS=$(printf '%q' "${V}"): the watch ${WATCH_SAYS} it, the doctor ${DOCTOR_SAYS} it (facts '${F}', row '$(row "${T}")'; the watch said: $(cat "${S}/err"))"
+done
+echo "ok 10 - the doctor and slack-watch.sh refuse exactly the same of ${N10} values (anyone alone accepted; anyone with a blank or CR beside it, a vertical tab, a semicolon, a lower-case or non-id word refused)"
 
 echo "Test-doctor-slack-allowlist succeeded"

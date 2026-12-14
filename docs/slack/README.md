@@ -208,14 +208,15 @@ Expect, per channel:
 
 ```
 Channel C0123ABCDEF: cursor initialized to now (176...); watching messages from this point on
-Channel C0123ABCDEF: 0 new message(s), 0 thread reply(ies); cursor=176... threads=0
-Watch complete: <UTC> new=0 replies=0 inbox=0
+Channel C0123ABCDEF: 0 new message(s), 0 thread reply(ies); cursor=176... threads=0 answers=0 asks=0
+Watch complete: <UTC> new=0 replies=0 deferred=0 left_out=0 allowlist=1 inbox=0
 ```
 
 Any `ERROR:` line here instead is diagnosable in the troubleshooting table below. `allowlist=` names the state of
-`SLACK_ALLOWED_USERS`: the number of ids, `everyone` for a `*`, or `none` - and with `none` step 3 below shows your message
-as `left_out=1` and `inbox=0`, because an empty list admits nobody (section 4). Your own user id must be in the list for
-this ladder.
+`SLACK_ALLOWED_USERS`: the number of ids, `everyone` for a `*` (or `anyone`, the same), or `none` - and with `none` step 3
+below shows your message as `left_out=1` and `inbox=0`, with a `WARNING: SLACK_ALLOWED_USERS is empty ...` line, because
+an empty list admits nobody (section 4). With `everyone`, a `WARNING: SLACK_ALLOWED_USERS holds * (or is anyone) ...` line
+marks each run that takes a person's message. Your own user id must be in the list for this ladder.
 
 **Step 2 - post a test message yourself** in the watched channel, as yourself, e.g.
 `test message for the agent`.
@@ -316,7 +317,8 @@ Bash(/agent/slack-post.sh:*) Bash(/agent/slack-upload.sh:*) Bash(/agent/recall.s
 two Slack scripts, the recall script and the bus command a fire answers its inbox with), the responder's call
 `/agent/slack-post.sh`, `/agent/slack-upload.sh` and `/agent/goals-add.sh` (the safe `SLACK_CHAT_CLAUDE_OPTS`, its shipped
 default; with the opt-in `--dangerously-skip-permissions` anyone whose messages reach the agent - `SLACK_ALLOWED_USERS`,
-nobody while it is empty, every person in `SLACK_CHANNELS` with a `*` - can have the responder run commands in the container, with the
+nobody while it is empty, every person in `SLACK_CHANNELS` with a `*` or `anyone` (in a shared channel, members of other
+workspaces too) - can have the responder run commands in the container, with the
 container's credentials, and a long reply holds the responder's queue (status, goals and help included) for up to its
 timeout, since replies are answered one at a time). Everything
 else stays under `acceptEdits`, which in headless mode denies Bash calls outright. Two consequences:

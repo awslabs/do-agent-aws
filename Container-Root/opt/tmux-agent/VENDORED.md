@@ -34,13 +34,15 @@ needed by the MCP server binary, not by the `web` verb - are installed reproduci
 upstream's, verbatim: its relative links to `CONTRIBUTING.md`, `SECURITY.md`, `VERSIONING.md` and five files under
 `docs/` name files this copy does not carry, and they resolve in `dmvevents/tmux-agent-public` at `92113b5`.
 
-Security patch level: `package-lock.json` carries one update beyond upstream's lockfile at `92113b5`, applied with
-`npm audit fix --package-lock-only` (no declared version range changed): the build-only `typescript-eslint` tooling
-8.68.0 to 8.74.0, which drops a `minimatch` that GHSA-g3hv-75wg-m249 affects. `npm audit` reports 0 vulnerabilities
-with and without the dev dependencies; the image installs only the runtime ones (`npm ci --omit=dev`). A refresh with
-`tools/vendor-tmux-agent.sh` takes upstream's lockfile, so run that command again afterwards until upstream carries it.
+Security patch level: `package-lock.json` carries two updates beyond upstream's lockfile at `92113b5`, both in
+build-only tooling (no declared version range changed). `npm audit fix --package-lock-only` took the `typescript-eslint`
+tooling from 8.68.0 to 8.74.0, which drops a `minimatch` that GHSA-g3hv-75wg-m249 affects. A Dependabot update (pull
+request #3) then took the `minimatch` under `@typescript-eslint/typescript-estree` from 11.0.9 to 11.0.10, for
+GHSA-3924-r96c-gp9w. `npm audit` reports 0 vulnerabilities with and without the dev dependencies; the image installs
+only the runtime ones (`npm ci --omit=dev`). A refresh with `tools/vendor-tmux-agent.sh` takes upstream's lockfile, so
+apply both updates again afterwards until upstream carries them.
 
-Nothing in this tree but this file and that lockfile update is edited by hand. To refresh it from a clone you can reach, run
+Nothing in this tree but this file and those lockfile updates is edited by hand. To refresh it from a clone you can reach, run
 `tools/vendor-tmux-agent.sh <path-to-clone>` from the repository root (it builds, copies, and refuses an
 uncommitted tree) and commit the result together with the new commit in this file and in `.env`'s `TMUX_AGENT_REF`:
 test14 check 4 fails unless this file, the build and that pin name the same commit.

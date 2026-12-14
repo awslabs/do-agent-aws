@@ -135,8 +135,7 @@ When the person asks how the agents they already work with talk to Slack or Tele
    and send. It runs on a **user** token, so it reads everything the person can read, with no app approval, and posts
    *as the person*. Keep the token in a mode-600 env file the wrapper sources, never inline in the wrapper; send only
    to DMs agreed for it, each message prefixed `[AGENT]` so readers (and the agent itself, which would otherwise re-read
-   its own posts as commands) can tell them apart. Browser-session tokens (`xoxc-` + the `d` cookie) also work for
-   workspaces a user token cannot see, but they rotate and scripted use can end the browser session - a last resort.
+   its own posts as commands) can tell them apart.
 2. **A polling loop on a server** (how the fleet host answers its owner's teammate). A cron job every few minutes reads
    one DM with `conversations.history`, hands each new ask to a headless `claude -p` with the rules in its prompt, and
    answers through one helper that enforces the `[AGENT]` prefix, claims each ask in a file (no double answers),

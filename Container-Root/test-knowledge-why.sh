@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 
 # Unit test of the home page's "Why this matters" section (/agent/why-render.py, called by /agent/home-render.sh) and
 # its data (/knowledge/evidence/why.json, the measured examples; results.json, the battery results their numbers come

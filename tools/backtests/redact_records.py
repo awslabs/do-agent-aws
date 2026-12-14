@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 """Replace private strings in run records with placeholders, so the records can be kept.
 
 An agent's tool calls and answers may carry what the catalog's scrub rule forbids: an IP address it used as an example,

@@ -41,13 +41,14 @@
 #      nothing it spells runs), and VERBOSE prints it as the shell would read it (the name quoted)
 #   8. the board join is run.sh's own: values in the caller's environment (PLANTED: KANBAN_CONNECT="touch
 #      planted-connect" and KANBAN_JOIN_NETWORK) run nothing and join nothing on the swarm target, which never sets them
-#      (the docker stub answers its deploy)
+#      (the docker stub answers its deploy; the stack is acknowledged with UI_BIND_PUBLIC_OK=true, since a stack publishes
+#      on every interface - check 14)
 #   10. the docker spoke's build substrate (SPOKE_DOCKER=true) through the real docker.sh: PLANTED: its two network names
 #      and its socket volume's name with shell syntax reach the network create, the volume create, the sidecars' --network
 #      and -v, and the agent's --mount each as one word, and nothing they spell runs; the agent joins the internal network
 #      once it runs, a direct docker call that VERBOSE prints quoted, and a refused join is one WARNING (exit 0, no ERROR);
 #      the join is run.sh's own (PLANTED: DOCKER_CONNECT and DOCKER_JOIN_NETWORK in the caller's environment do nothing on
-#      the swarm target); PLANTED: a ./docker.sh up that fails (docker refuses the network create) leaves the agent
+#      the swarm target, acknowledged as check 8's); PLANTED: a ./docker.sh up that fails (docker refuses the network create) leaves the agent
 #      started without the substrate (no socket volume, no BUILDKIT_HOST, no join) and marked DOCKER_SUBSTRATE=failed,
 #      with one WARNING and exit 0
 #   11. a host that restricts unprivileged user namespaces (PLANTED: a stub sysctl answering
@@ -79,6 +80,15 @@
 #      the base file re-rendered and the board's overlays added only when their rendered files exist, no ./kanban.sh init or
 #      db-password (the control without -s renders the overlay, runs init and db-password and up -d of every service);
 #      TO=swarm, kubernetes and sandbox refuse -s by name, exit 2, before anything runs
+#   14. the UI ports' bind host (README.md "Harness UIs", docs/deployment-checklist.md): UI_BIND_HOST=0.0.0.0, and an
+#      empty UI_BIND_HOST (every interface), refuse the start with exit 1 and one ERROR line saying the UIs have no login of
+#      their own and naming UI_BIND_PUBLIC_OK, before docker runs; with UI_BIND_PUBLIC_OK=true the start goes on (exit 0, one
+#      WARNING, no ERROR) and docker gets the ports on 0.0.0.0; the default 127.0.0.1, 127.0.0.2 and ::1 start with no
+#      WARNING and no acknowledgement (docker takes an IP address in a port mapping: localhost is not a value that starts);
+#      the compose target refuses the same way (the compose template publishes on UI_BIND_HOST), and so does a TO value that
+#      is no target's name (run.sh's default branch is the docker path); TO=swarm refuses WHATEVER UI_BIND_HOST says, the
+#      default 127.0.0.1 included, because docker stack deploy ignores the address in a port mapping, and acknowledged
+#      deploys with one WARNING naming the target; TO=kubernetes does not read it (no host port is published)
 
 BASE_DIR="$(cd "$(dirname "$0")" && pwd)"
 D=${BASE_DIR}/scratch/test-run
@@ -359,8 +369,8 @@ echo "ok 7 - the board's network is joined once the agent container runs: a refu
 # --- 8. the board join is run.sh's own ---
 # PLANTED: the join's variables, the former and the present, in the caller's environment, on the swarm target, which
 # never sets them (the copy has no compose template, so the line saying so is expected; the deploy goes to the docker
-# stub)
-local_env 'export TO=swarm'
+# stub; the stack is acknowledged - a stack publishes on every interface, check 14 - else run.sh refuses it)
+local_env 'export TO=swarm' 'export UI_BIND_PUBLIC_OK=true'
 rm -f "${D:?}/copy/planted-connect"
 RC=$(start KANBAN_CONNECT="touch planted-connect" KANBAN_JOIN_NETWORK=planted-net)
 [ "${RC}" == "0" ] || fail "8: run.sh exited ${RC} on the swarm target with the docker stub: $(out)"
@@ -560,8 +570,8 @@ tr '\0' '|' < "${D}/argv" | grep -qE -- "dst=/run/buildkit|BUILDKIT_HOST=" \
 	&& fail "10: the agent's start command mounts the daemon's socket or passes BUILDKIT_HOST although ./docker.sh up failed"
 grep -q "^network|connect|" "${D}/state10f/calls" && fail "10: run.sh joined the substrate's network although ./docker.sh up failed"
 # PLANTED: the join's variables, the former and the present, in the caller's environment, on the swarm target, which
-# never sets them
-local_env 'export TO=swarm'
+# never sets them (the stack acknowledged, check 14)
+local_env 'export TO=swarm' 'export UI_BIND_PUBLIC_OK=true'
 rm -f "${D:?}/copy/planted-dconnect"
 RC=$(start DOCKER_CONNECT="touch planted-dconnect" DOCKER_JOIN_NETWORK=planted-dnet)
 [ "${RC}" == "0" ] || fail "10: run.sh exited ${RC} on the swarm target with the docker stub: $(out)"
@@ -827,5 +837,68 @@ side12 | grep -qx 'plane.sh|up' || fail "13: with UI_PLANE=true in .env.local ru
 argv12 | grep -qF -- '|--network|test-run-agent-plane|' && argv12 | grep -qF -- '|-e|PLANE_URL=http://plane-proxy:80|' \
 	|| fail "13: with UI_PLANE=true the agent does not join the Plane network with PLANE_URL: $(argv12 | cut -c1-300)"
 echo "ok 13 - the Plane board is opt-in: .env ships UI_PLANE=false; a default start runs nothing of ./plane.sh and the agent neither joins the Plane network nor gets PLANE_URL; UI_PLANE=true in .env.local runs ./plane.sh up and joins the agent to the Plane network with PLANE_URL"
+
+# --- 14. the UI ports' bind host: loopback, or an acknowledged public bind ---
+# bind_words - the -p words docker container run got, one per line
+bind_words() { tr '\0' '\n' < "${D}/argv" | awk 'p { print; p = 0 } $0 == "-p" { p = 1 }'; }
+BIND_ERROR_HEAD="run.sh: ERROR - UI_BIND_HOST="
+for HOST in 0.0.0.0 ""; do
+	local_env "export UI_BIND_HOST=${HOST}"
+	RC=$(start STUB_STATE="running 0")
+	[ "${RC}" == "1" ] || fail "14: run.sh exited ${RC} with UI_BIND_HOST='${HOST}' and no acknowledgement (expected 1, refused): $(out)"
+	[ -e "${D}/argv" ] && fail "14: docker ran although UI_BIND_HOST='${HOST}' was refused"
+	[ "$(grep -c "^${BIND_ERROR_HEAD}" "${D}/run.out")" == "1" ] || fail "14: not exactly one ERROR line for UI_BIND_HOST='${HOST}': $(out)"
+	grep -q "^${BIND_ERROR_HEAD}${HOST:-(empty: every interface)} publishes the harness UIs on an interface other than loopback. The UIs have no login of their own" "${D}/run.out" \
+		|| fail "14: the ERROR line for UI_BIND_HOST='${HOST}' does not name the value and the reason: $(out)"
+	grep -q "UI_BIND_PUBLIC_OK=true" "${D}/run.out" || fail "14: the ERROR line does not name the acknowledgement UI_BIND_PUBLIC_OK: $(out)"
+	grep -q "docs/deployment-checklist.md" "${D}/run.out" || fail "14: the ERROR line does not point at the checklist: $(out)"
+done
+# acknowledged: the start goes on, with one WARNING, and the ports are published on that host
+local_env 'export UI_BIND_HOST=0.0.0.0' 'export UI_BIND_PUBLIC_OK=true'
+RC=$(start STUB_STATE="running 0")
+[ "${RC}" == "0" ] || fail "14: run.sh exited ${RC} with UI_BIND_HOST=0.0.0.0 acknowledged (expected 0): $(out)"
+grep -q "^run.sh: ERROR" "${D}/run.out" && fail "14: an ERROR line although the public bind is acknowledged: $(out)"
+[ "$(grep -c '^WARNING: UI_BIND_HOST=0.0.0.0 - the harness UIs are published on an interface other than loopback (UI_BIND_PUBLIC_OK=true)' "${D}/run.out")" == "1" ] \
+	|| fail "14: not exactly one WARNING for the acknowledged public bind: $(grep WARNING "${D}/run.out" | tr '\n' '|')"
+[ -s "${D}/argv" ] || fail "14: docker did not run for the acknowledged public bind"
+bind_words | grep -q '^0\.0\.0\.0:' || fail "14: docker did not get a port published on 0.0.0.0: $(bind_words | tr '\n' '|')"
+bind_words | grep -q '^127\.0\.0\.1:' && fail "14: a port is still published on 127.0.0.1 beside the acknowledged bind host: $(bind_words | tr '\n' '|')"
+# loopback forms: no acknowledgement needed, no WARNING
+for HOST in 127.0.0.1 127.0.0.2 ::1; do
+	local_env "export UI_BIND_HOST=${HOST}"
+	RC=$(start STUB_STATE="running 0")
+	[ "${RC}" == "0" ] || fail "14: run.sh exited ${RC} with the loopback UI_BIND_HOST=${HOST} (expected 0): $(out)"
+	grep -q "UI_BIND_HOST=" "${D}/run.out" && fail "14: a bind-host line for the loopback UI_BIND_HOST=${HOST}: $(grep UI_BIND_HOST "${D}/run.out" | head -1)"
+	bind_words | grep -qF "${HOST}:" || fail "14: docker did not get a port published on ${HOST}: $(bind_words | tr '\n' '|')"
+done
+# the compose target, and a TO value that is no target's name (run.sh's default branch is the docker path), refuse the same
+# way, before anything runs
+for T14 in compose Docker; do
+	local_env "export TO=${T14}" 'export UI_BIND_HOST=0.0.0.0'
+	RC=$(start STUB_STATE="running 0")
+	[ "${RC}" == "1" ] || fail "14: TO=${T14} exited ${RC} with UI_BIND_HOST=0.0.0.0 (expected 1, refused): $(out)"
+	grep -q "^${BIND_ERROR_HEAD}0.0.0.0 publishes the harness UIs" "${D}/run.out" || fail "14: TO=${T14}: no ERROR line for the public bind: $(out)"
+	[ -e "${D}/argv" ] && fail "14: TO=${T14}: docker ran although the public bind was refused"
+done
+# swarm: docker stack deploy ignores the address in a port mapping, so the stack is refused whatever UI_BIND_HOST says - the
+# default 127.0.0.1 included - unless acknowledged; acknowledged (a dry run: the deploy command is printed, not run), it goes
+# on with one WARNING naming the target and no ERROR
+local_env 'export TO=swarm'
+RC=$(start STUB_STATE="running 0")
+[ "${RC}" == "1" ] || fail "14: TO=swarm exited ${RC} with the default UI_BIND_HOST=127.0.0.1 and no acknowledgement (expected 1: a stack publishes on every interface): $(out)"
+grep -q "^run.sh: ERROR - TO=swarm publishes the harness UIs on every interface of every node: docker stack deploy ignores the address in a port mapping, so UI_BIND_HOST=127.0.0.1 has no effect there" "${D}/run.out" \
+	|| fail "14: TO=swarm: the ERROR line does not say the stack publishes on every interface and that UI_BIND_HOST has no effect: $(out)"
+grep -q "UI_BIND_PUBLIC_OK=true" "${D}/run.out" || fail "14: TO=swarm: the ERROR line does not name the acknowledgement: $(out)"
+[ -e "${D}/argv" ] && fail "14: TO=swarm: docker ran although the stack was refused"
+local_env 'export TO=swarm' 'export UI_BIND_PUBLIC_OK=true' 'export DRY_RUN=true'
+RC=$(start STUB_STATE="running 0")
+[ "${RC}" == "0" ] || fail "14: TO=swarm exited ${RC} with UI_BIND_PUBLIC_OK=true (expected 0): $(out)"
+grep -q "^run.sh: ERROR" "${D}/run.out" && fail "14: TO=swarm acknowledged: an ERROR line: $(out)"
+[ "$(grep -c '^WARNING: TO=swarm - the harness UIs are published on every interface of every node' "${D}/run.out")" == "1" ] \
+	|| fail "14: TO=swarm acknowledged: not exactly one WARNING naming the target: $(grep WARNING "${D}/run.out" | tr '\n' '|')"
+local_env 'export TO=kubernetes' 'export UI_BIND_HOST=0.0.0.0' 'export DRY_RUN=true'
+RC=$(start STUB_STATE="running 0")
+grep -q "^run.sh: ERROR" "${D}/run.out" && fail "14: TO=kubernetes refused the start on UI_BIND_HOST although it publishes no host port: $(out)"
+echo "ok 14 - UI_BIND_HOST=0.0.0.0 and an empty UI_BIND_HOST refuse the start (exit 1, one ERROR line naming the value, the missing login, UI_BIND_PUBLIC_OK and the checklist, docker never run); UI_BIND_PUBLIC_OK=true starts with one WARNING and the ports on 0.0.0.0; 127.0.0.1, 127.0.0.2 and ::1 start silently; compose and a TO that is no target's name refuse the same way; TO=swarm refuses even the default 127.0.0.1 (a stack publishes on every interface) and deploys acknowledged with one WARNING; kubernetes does not read it"
 
 echo "Test-run succeeded"

@@ -3,18 +3,22 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Unit test of who may drive the agent through Slack: /agent/slack-watch.sh puts in the inbox
-# only the messages of the people SLACK_ALLOWED_USERS names (empty, the shipped default: no one; anyone: every
-# person), never another bot's, and the agent's own posts as before; /agent/slack-chat.sh, /agent/loop.sh and
+# only the messages of the people SLACK_ALLOWED_USERS names (empty, the shipped default: no one; * or anyone, the same:
+# every person), never another bot's, and the agent's own posts as before; /agent/slack-chat.sh, /agent/loop.sh and
 # /agent/loop-once.sh default to the safe option values, --dangerously-skip-permissions being the opt-in. Offline: a
 # local Slack stub (127.0.0.1:18321). Each check FAILS on what it guards:
 #   1. syntax; the three scripts' shipped option defaults are the safe values, word for word
 #   2. SLACK_ALLOWED_USERS unset: no person's message reaches the inbox (the agent's own post does), the run says why
-#      on stderr, the cursor still moves past every message read
+#      on stderr (WARNING: SLACK_ALLOWED_USERS is empty ..., counting the 4 people's messages left out), its summary
+#      counts the 6 messages it did not take and reads allowlist=none, the cursor still moves past every message read
 #   3. SLACK_ALLOWED_USERS=<one person>: that person's top-level message and their reply in a stranger's thread are
-#      taken; the stranger's messages and two other bots' (bot_id; subtype bot_message) are not, and the run counts them
-#   4. SLACK_ALLOWED_USERS=anyone: every person's message, still no other bot's
-#   5. a value that is neither user IDs nor the word anyone alone stops the watch (exit 1), naming the setting
-#   6. PLANTED CONTROL: a watcher without the filter puts the stranger's message in the inbox (check 3 can tell)
+#      taken; the stranger's messages and two other bots' (bot_id; subtype bot_message) are not, the run's summary
+#      counts them (left_out=4 allowlist=1), no WARNING, and the stranger's thread is still registered
+#   4. SLACK_ALLOWED_USERS=anyone, and =*: every person's message, still no other bot's; the summary reads
+#      allowlist=everyone, and a WARNING on stderr says every person in SLACK_CHANNELS may instruct the agent, in a
+#      shared channel members of other workspaces too
+#   5. a value that is neither user IDs and * nor the word anyone alone stops the watch (exit 1), naming the setting
+#   6. PLANTED CONTROL: a watcher without the filter puts the stranger's message in the inbox, and check 3 fails on it
 # Test-local: TEST_SLACK_SENDERS_DIR (default /tmp/slack-senders-smoke); never /wd.
 
 AGENT_DIR=${AGENT_DIR:-/agent}
@@ -87,23 +91,43 @@ texts() { python3 -I -c 'import json,sys; [print(json.loads(l)["text"]) for l in
 # 2. the shipped default: no one
 watch "${D}/none" "${AGENT_DIR}/slack-watch.sh" || fail "2: the watch failed: $(tail -3 "${D}/none/err")"
 [ "$(texts "${D}/none")" == "the agent's own post" ] || fail "2: with SLACK_ALLOWED_USERS unset the inbox holds: $(texts "${D}/none" | tr '\n' '|')"
-grep -q "WARNING: SLACK_ALLOWED_USERS is empty" "${D}/none/err" || fail "2: the run does not say why no message was taken: $(cat "${D}/none/err")"
+grep -qF "WARNING: SLACK_ALLOWED_USERS is empty, so no person's message reaches the agent (4 left out in this run)" "${D}/none/err" \
+	|| fail "2: the run does not say why no message was taken (the 4 people's messages; the bots' are not people): $(cat "${D}/none/err")"
+grep -q ' new=6 replies=1 deferred=0 left_out=6 allowlist=none inbox=1$' "${D}/none/out" \
+	|| fail "2: the run's summary does not count the 6 messages it did not take and read allowlist=none: $(grep 'Watch complete' "${D}/none/out")"
 [ "$(cat "${D}/none/cursor-C0TEST")" == "${BASE}.000700" ] || fail "2: the cursor did not move past the messages read ($(cat "${D}/none/cursor-C0TEST"))"
-echo "ok 2 - SLACK_ALLOWED_USERS unset: no person's message reaches the inbox (the agent's own post does), with a WARNING; the cursor moves past them"
+echo "ok 2 - SLACK_ALLOWED_USERS unset: no person's message reaches the inbox (the agent's own post does), with a WARNING; the summary counts them (left_out=6 allowlist=none); the cursor moves past them"
+
+# check3 <state dir> <watch script> - check 3 on one run of <watch script> with SLACK_ALLOWED_USERS=U0ALLOWED: prints the
+# first property that does not hold and returns 1 (check 6 runs it on a watcher without the filter, which must fail it)
+check3()
+{
+	local S=$1 W=$2 WANT
+	watch "${S}" "${W}" SLACK_ALLOWED_USERS=U0ALLOWED || { echo "the watch failed: $(tail -3 "${S}/err")"; return 1; }
+	WANT=$(printf '%s\n' "allowed reply in the stranger's thread" "allowed top-level" "the agent's own post" | sort)
+	[ "$(texts "${S}")" == "${WANT}" ] || { echo "with SLACK_ALLOWED_USERS=U0ALLOWED the inbox holds: $(texts "${S}" | tr '\n' '|')"; return 1; }
+	grep -q ' new=6 replies=1 deferred=0 left_out=4 allowlist=1 inbox=3$' "${S}/out" \
+		|| { echo "the run's summary does not count the 4 messages it did not take (the stranger's 2, the other bots' 2): $(grep 'Watch complete' "${S}/out")"; return 1; }
+	grep -q "WARNING" "${S}/err" && { echo "a WARNING although the list names the person: $(grep WARNING "${S}/err")"; return 1; }
+	grep -q "^${BASE}.000400 " "${S}/threads-C0TEST" || { echo "the stranger's thread is not in the registry (an allowed reply in it would be lost)"; return 1; }
+}
 
 # 3. one person
-watch "${D}/one" "${AGENT_DIR}/slack-watch.sh" SLACK_ALLOWED_USERS=U0ALLOWED || fail "3: the watch failed: $(tail -3 "${D}/one/err")"
-WANT=$(printf '%s\n' "allowed reply in the stranger's thread" "allowed top-level" "the agent's own post" | sort)
-[ "$(texts "${D}/one")" == "${WANT}" ] || fail "3: with SLACK_ALLOWED_USERS=U0ALLOWED the inbox holds: $(texts "${D}/one" | tr '\n' '|')"
-grep -q "2 not taken (sender not in SLACK_ALLOWED_USERS), 2 not taken (another bot)" "${D}/one/out" || fail "3: the run does not count what it did not take: $(grep '^Channel' "${D}/one/out")"
-grep -q "^${BASE}.000400 " "${D}/one/threads-C0TEST" || fail "3: the stranger's thread is not in the registry (an allowed reply in it would be lost)"
-echo "ok 3 - SLACK_ALLOWED_USERS=U0ALLOWED: that person's message and reply are taken; the stranger's and two other bots' are not, and are counted"
+R=$(check3 "${D}/one" "${AGENT_DIR}/slack-watch.sh") || fail "3: ${R}"
+echo "ok 3 - SLACK_ALLOWED_USERS=U0ALLOWED: that person's message and reply are taken; the stranger's and two other bots' are not, and are counted (left_out=4 allowlist=1); no WARNING"
 
-# 4. anyone
-watch "${D}/any" "${AGENT_DIR}/slack-watch.sh" SLACK_ALLOWED_USERS=anyone || fail "4: the watch failed: $(tail -3 "${D}/any/err")"
-WANT=$(printf '%s\n' "allowed reply in the stranger's thread" "allowed top-level" "stranger top-level" "stranger's thread" "the agent's own post" | sort)
-[ "$(texts "${D}/any")" == "${WANT}" ] || fail "4: with SLACK_ALLOWED_USERS=anyone the inbox holds: $(texts "${D}/any" | tr '\n' '|')"
-echo "ok 4 - SLACK_ALLOWED_USERS=anyone: every person's message, no other bot's"
+# 4. anyone, and * (the same): every person, with a WARNING
+for V in anyone '*'; do
+	S=${D}/any-$([ "${V}" == "*" ] && echo star || echo anyone)
+	watch "${S}" "${AGENT_DIR}/slack-watch.sh" SLACK_ALLOWED_USERS="${V}" || fail "4: SLACK_ALLOWED_USERS=${V}: the watch failed: $(tail -3 "${S}/err")"
+	WANT=$(printf '%s\n' "allowed reply in the stranger's thread" "allowed top-level" "stranger top-level" "stranger's thread" "the agent's own post" | sort)
+	[ "$(texts "${S}")" == "${WANT}" ] || fail "4: with SLACK_ALLOWED_USERS=${V} the inbox holds: $(texts "${S}" | tr '\n' '|')"
+	grep -q ' new=6 replies=1 deferred=0 left_out=2 allowlist=everyone inbox=5$' "${S}/out" \
+		|| fail "4: SLACK_ALLOWED_USERS=${V}: the run's summary does not count the 2 other bots' messages and read allowlist=everyone: $(grep 'Watch complete' "${S}/out")"
+	grep -qF "WARNING: SLACK_ALLOWED_USERS holds * (or is anyone), so every person in SLACK_CHANNELS may instruct the agent; in a shared channel that includes members of other workspaces (4 message(s) of people taken in this run)" "${S}/err" \
+		|| fail "4: SLACK_ALLOWED_USERS=${V}: the run does not warn that every person in SLACK_CHANNELS may instruct the agent: $(cat "${S}/err")"
+done
+echo "ok 4 - SLACK_ALLOWED_USERS=anyone and =*: every person's message, no other bot's; the summary reads allowlist=everyone, and a WARNING says every person in SLACK_CHANNELS may instruct the agent, members of other workspaces in a shared channel included"
 
 # 5. a value that is not a list of user IDs
 for V in "U0ALLOWED,bob" "anyone,U0ALLOWED" "u0lower"; do
@@ -111,15 +135,15 @@ for V in "U0ALLOWED,bob" "anyone,U0ALLOWED" "u0lower"; do
 	grep -q "SLACK_ALLOWED_USERS" "${D}/bad/err" || fail "5: SLACK_ALLOWED_USERS=${V}: the error does not name the setting: $(cat "${D}/bad/err")"
 	rm -rf "${D:?}/bad"
 done
-echo "ok 5 - a value that is neither user IDs nor anyone alone stops the watch with an error naming the setting"
+echo "ok 5 - a value that is neither user IDs and * nor anyone alone stops the watch with an error naming the setting"
 
-# 6. PLANTED CONTROL: without the filter the stranger's message is taken
-sed "s/awk -F '\\\\t' '\$4 == \"\"' \"\${BATCH}.all\" | cut -f3 > \"\${BATCH}\"/cut -f3 \"\${BATCH}.all\" > \"\${BATCH}\"/" \
+# 6. PLANTED CONTROL: without the filter the stranger's message is taken, and check 3 fails on it
+sed "s/awk -F '\\\\t' '\$4 != \"0\"' \"\${BATCH}.all\" | cut -f3 > \"\${BATCH}\"/cut -f3 \"\${BATCH}.all\" > \"\${BATCH}\"/" \
 	"${AGENT_DIR}/slack-watch.sh" > "${D}/watch-nofilter.sh"
 cmp -s "${AGENT_DIR}/slack-watch.sh" "${D}/watch-nofilter.sh" && fail "6: the planted copy is identical to slack-watch.sh (the filter line moved?)"
-watch "${D}/nofilter" "${D}/watch-nofilter.sh" SLACK_ALLOWED_USERS=U0ALLOWED || fail "6: the planted watch failed: $(tail -3 "${D}/nofilter/err")"
-texts "${D}/nofilter" | grep -qx "stranger top-level" || fail "6: PLANTED CONTROL: without the filter the stranger's message still did not reach the inbox"
-echo "ok 6 - PLANTED CONTROL: a watcher without the filter takes the stranger's message"
+R=$(check3 "${D}/nofilter" "${D}/watch-nofilter.sh") && fail "6: PLANTED CONTROL: check 3 passed on a watcher without the filter"
+texts "${D}/nofilter" | grep -qx "stranger top-level" || fail "6: PLANTED CONTROL: without the filter the stranger's message still did not reach the inbox (${R})"
+echo "ok 6 - PLANTED CONTROL: a watcher without the filter takes the stranger's message, and check 3 fails on it: ${R}"
 
 cleanup; STUB_PID=""
 rm -rf "${D:?}"

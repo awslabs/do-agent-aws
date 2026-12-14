@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 """slack-chat-cover-test.py - offline stub test of the chat responder's ONE-SESSION rule (slack-chat.sh, G121 2026-11-13):
 consecutive messages of the SAME person in the SAME conversation (a thread, or the channel's top level) are answered by ONE
 model session - the first message's prompt lists the follow-ups under "answered by THIS SAME reply", and once that reply
@@ -127,7 +129,7 @@ FIXTURE_B = [
 def write_exec(path, text):
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
-    os.chmod(path, 0o755)
+    os.chmod(path, 0o700)   # a stub inside this run's mkdtemp directory: the owner runs it, nobody else needs to
 
 
 def read(path):

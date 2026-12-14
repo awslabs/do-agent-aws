@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 """Write the planted controls of a backtest catalog as run records, for the judge to score.
 
 Every case carries two controls: "pass", the ground truth itself given as the agent's answer, which the judge must PASS;

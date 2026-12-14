@@ -60,7 +60,7 @@
     if (s < 7200) return Math.round(s / 60) + ' min';
     return (s / 3600).toFixed(1) + ' h';
   }
-  function utc(iso) { return iso ? String(iso).replace('T', ' ').replace(/Z$/, 'Z') : '-'; }
+  function utc(iso) { return iso ? String(iso).replace('T', ' ') : '-'; }
   function nowUtc() { return utc(new Date(now() * 1000).toISOString().replace(/\.\d+Z$/, 'Z')); }
   var TONE = {
     running: 'good', stopped: 'off', stale: 'warn', 'not started': 'none',

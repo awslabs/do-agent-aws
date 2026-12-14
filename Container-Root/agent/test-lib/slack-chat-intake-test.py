@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 """slack-chat-intake-test.py - offline stub test of the chat responder's CONTINUOUS INTAKE (slack-chat.sh, G142 2026-11-14):
 with SLACK_CHAT_INTAKE_BACKGROUND=true (the default) slack-watch.sh runs every SLACK_CHAT_POLL_INTERVAL in a background
 subshell even while a model call is answering, so a message that arrives mid-answer reaches inbox.jsonl within the poll
@@ -9,8 +11,9 @@ Stdlib only, `python3 -I`, nothing live touched: the responder runs in a temp SL
 call appends message 1; once the fake claude has started answering it appends message 2 - ANOTHER thread - and message 3 -
 the SAME thread as message 1 - and records the time; it raises the STOP flag once they landed and the inbox is empty; every
 call records its time), a fake claude (records its start and end per message ts, sleeps SLEEP s = several poll intervals,
-posts ONE answer through a fake slack-post.sh), a fake slack-post.sh and a fake agent-status.sh. No SLACK_BOT_TOKEN reaches
-the responder (every SLACK_* variable of the caller's environment is dropped). Scenarios (poll interval 1 s, the fake answer
+posts ONE answer through a fake slack-post.sh), a fake slack-post.sh and a fake agent-status.sh. The caller's SLACK_BOT_TOKEN
+never reaches the responder (every SLACK_* variable of the caller's environment is dropped); the acknowledgment scenarios
+plant a non-secret one (PLANTED_TOKEN) for the fake curl to follow. Scenarios (poll interval 1 s, the fake answer
 4 s; 3 messages in 2 threads since the G142 part 3 dispatcher, fire 3264):
   A  background intake on (default), SLACK_CHAT_MAX_SESSIONS default: message 2 is in the inbox within 2 poll intervals of
      the answer's start, the watch ran at least 3 times while the answer ran, all 3 messages answered; the dispatcher answers
@@ -30,6 +33,13 @@ the responder (every SLACK_* variable of the caller's environment is dropped). S
      the line once more; cut a second time, the third start logs CHAT RESUME-SKIP (resumed once already) and still answers
      it; in the end ONE post, processed.jsonl holds the line once, the inbox is empty
   C-R the shipped copy through the same cut: it re-answers the line (one post) with NO CHAT RESUME line - silently - the pair
+  E   the acknowledgment, reply form: one "Got it" thread reply per message through slack-post.sh, never twice, none for the
+      bot's own line, no reactions.add call
+  E2  the reaction form: reactions.add eyes per message and white_check_mark once its answer landed; the fake curl records
+      every command-line word and its stdin, and fails a call whose command line carries the planted token - each call must
+      read the token's Authorization header from stdin (curl -K -), as slack-post.sh and slack-watch.sh send it
+  E3  the reaction form with the post gate off (SLACK_POST_ENABLED=false): nothing is acknowledged - no reactions.add call,
+      no acks.jsonl line - since a reaction is a write to Slack and follows the gate slack-post.sh keeps for every post
 Exit 0 = every check passed, 1 = a check failed.
 
     python3 -I test-lib/slack-chat-intake-test.py [--agent-dir DIR] [--before PATH] [--keep]
@@ -133,21 +143,39 @@ echo "STATUS fixture (offline test)"
 """
 
 FAKE_CURL = """#!/bin/bash
-# fake curl (acknowledgment scenarios, G144): the responder's only curl calls are ack_new / ack_done (reactions.add); record
-# every call (time, URL, the form fields - never the Authorization header) and answer ok:true as Slack would
-URL=""
-DATA=""
-while [ $# -gt 0 ]; do
-	case "$1" in
-		--data-urlencode) DATA="${DATA} $2"; shift 2 ;;
-		-H|-m|-X|-d|--data) shift 2 ;;
-		-*) shift ;;
-		*) URL="$1"; shift ;;
-	esac
+# fake curl (acknowledgment scenarios, G144): the responder's only curl calls are ack_new / ack_done (reactions.add). Every
+# call is recorded as one JSON line - its time, EVERY word of its command line as curl got it, and what it read on stdin -
+# and answered as Slack would. Like the real curl it reads stdin only for a config given there (-K - or --config -), so it
+# never eats the lines the responder's loop reads from the same pipe. A call whose command line carries the planted bot
+# token fails (exit 2): every local user can read a command line in ps. A call without the token's Authorization header in
+# that config is not_authed, as at Slack
+NODE=${NODE_BIN:-/usr/local/bin/node}
+[ -x "${NODE}" ] || NODE=$(command -v node)
+CONFIG=""
+PREV=""
+for A in "$@"; do
+	if [ "${A}" = "-K-" ] || { [ "${A}" = "-" ] && { [ "${PREV}" = "-K" ] || [ "${PREV}" = "--config" ]; }; }; then
+		CONFIG=$(cat)
+	fi
+	PREV=${A}
 done
-printf '%s %s%s\\n' "$(date +%s.%N)" "${URL}" "${DATA}" >> "__FAKE__/curl-calls.txt"
-echo '{"ok":true}'
+VERDICT=$(FAKE_TOKEN="__TOKEN__" FAKE_CONFIG="${CONFIG}" "${NODE}" -e '
+const [out, at, ...argv] = process.argv.slice(1);
+const token = process.env.FAKE_TOKEN, config = process.env.FAKE_CONFIG || "";
+const header = config.split("\\n").some(l => l.trim() === "header = \\"Authorization: Bearer " + token + "\\"");
+const verdict = argv.some(w => w.includes(token)) ? "token-on-command-line" : header ? "ok" : "not_authed";
+require("fs").appendFileSync(out, JSON.stringify({at: Number(at), argv: argv, stdin: config, verdict: verdict}) + "\\n");
+process.stdout.write(verdict);' "__FAKE__/curl-calls.jsonl" "$(date +%s.%N)" "$@")
+case "${VERDICT}" in
+ok) echo '{"ok":true}' ;;
+token-on-command-line) echo "curl (fake): the bot token is a word of the command line" >&2; exit 2 ;;
+*) echo '{"ok":false,"error":"not_authed"}' ;;
+esac
 """
+
+# the bot token the acknowledgment scenarios plant (not a secret, and not the shape of a real token): the fake curl reports
+# where it travels - on the command line (a failure) or in the config on stdin (slack-post.sh's rule)
+PLANTED_TOKEN = "xoxb-planted-not-a-secret-ack-test"
 
 
 def msg(ts, user, text, thread):
@@ -157,7 +185,7 @@ def msg(ts, user, text, thread):
 def write_exec(path, text):
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
-    os.chmod(path, 0o755)
+    os.chmod(path, 0o700)   # a stub inside this run's mkdtemp directory: the owner runs it, nobody else needs to
 
 
 def read(path):
@@ -188,8 +216,9 @@ def pid_alive(pid):
 
 def run_scenario(script, env_extra=None, keep=False, label="x", ack=None):
     """ack=None: the acknowledgment is OFF (SLACK_CHAT_ACK=off) - the intake / parallelism scenarios. ack="reply" | "reaction"
-    (scenario E, G144): SLACK_CHAT_ACK=auto, a fake curl on PATH records every reactions.add call, the bot's own line sits in the
-    inbox beside message 1, and with ack="reaction" a scopes fixture carries reactions:write (else none: the reply form)."""
+    (scenario E, G144): SLACK_CHAT_ACK=auto, a planted bot token (PLANTED_TOKEN), a fake curl on PATH records every
+    reactions.add call with its whole command line and stdin, the bot's own line sits in the inbox beside message 1, and with
+    ack="reaction" a scopes fixture carries reactions:write (else none: the reply form)."""
     d = tempfile.mkdtemp(prefix="slack-chat-intake-%s-" % label)
     slack, fake, loop, work = (os.path.join(d, n) for n in ("slack", "fake", "loop", "work"))
     for p in (slack, fake, loop, work):
@@ -212,7 +241,7 @@ def run_scenario(script, env_extra=None, keep=False, label="x", ack=None):
     post, claude, watch, status = (os.path.join(fake, n) for n in ("slack-post.sh", "claude", "slack-watch.sh", "agent-status.sh"))
 
     def sub(t):
-        return t.replace("__FAKE__", fake).replace("__SLACK_DIR__", slack).replace("__POST__", post)
+        return t.replace("__FAKE__", fake).replace("__SLACK_DIR__", slack).replace("__POST__", post).replace("__TOKEN__", PLANTED_TOKEN)
     write_exec(watch, sub(FAKE_WATCH))
     write_exec(post, sub(FAKE_POST))
     write_exec(claude, sub(FAKE_CLAUDE))
@@ -232,6 +261,7 @@ def run_scenario(script, env_extra=None, keep=False, label="x", ack=None):
         write_exec(os.path.join(fbin, "curl"), sub(FAKE_CURL))
         env["PATH"] = fbin + os.pathsep + env.get("PATH", "/usr/bin:/bin")
         env["SLACK_CHAT_ACK"] = "auto"
+        env["SLACK_BOT_TOKEN"] = PLANTED_TOKEN
         if ack == "reaction":
             with open(os.path.join(slack, "scopes"), "w", encoding="utf-8") as f:
                 f.write("chat:write,channels:history,reactions:write\n")
@@ -280,8 +310,18 @@ def run_scenario(script, env_extra=None, keep=False, label="x", ack=None):
     res["ack_lines"] = re.findall(r" CHAT ACK ts=([0-9.]+) channel=(\S+) form=(\w+) ahead=(\d+)", log)
     res["ack_failed_lines"] = len(re.findall(r" CHAT ACK FAILED ", log))
     res["ack_done_lines"] = re.findall(r" CHAT ACK DONE ts=([0-9.]+) channel=(\S+) reaction=(\w+)", log)
-    curl = [l.split(" ", 2) for l in read(os.path.join(fake, "curl-calls.txt")).splitlines() if l.strip()]
-    res["curl_calls"] = [{"at": float(c[0]), "url": c[1], "data": (c[2] if len(c) > 2 else "")} for c in curl if len(c) >= 2]
+    curl = []
+    for l in read(os.path.join(fake, "curl-calls.jsonl")).splitlines():
+        try:
+            curl.append(json.loads(l))
+        except ValueError:
+            pass
+    # each call: its time, every command-line word, the URL among them, the --data-urlencode fields, what it read on stdin
+    # and the fake's verdict (ok | not_authed | token-on-command-line)
+    res["curl_calls"] = [{"at": float(c.get("at") or 0), "argv": c.get("argv") or [], "stdin": c.get("stdin") or "", "verdict": c.get("verdict"),
+                          "url": next((w for w in c.get("argv") or [] if re.match(r"^https?://", w)), ""),
+                          "data": " ".join(w for p, w in zip([""] + (c.get("argv") or []), c.get("argv") or []) if p == "--data-urlencode")}
+                         for c in curl]
     res["reactions"] = [(re.search(r"timestamp=(\S+)", c["data"]).group(1) if re.search(r"timestamp=(\S+)", c["data"]) else "",
                          re.search(r"name=(\S+)", c["data"]).group(1) if re.search(r"name=(\S+)", c["data"]) else "")
                         for c in res["curl_calls"] if c["url"].endswith("/reactions.add")]
@@ -433,7 +473,7 @@ def main(argv=None):
     ap.add_argument("--before", default="/agent/slack-chat.sh", help="the shipped copy for the controlled pair (skipped when absent)")
     ap.add_argument("--keep", action="store_true", help="keep the temp dirs")
     ap.add_argument("--only-restart", action="store_true", help="run the source checks and the restart scenarios (R, C-R) only")
-    ap.add_argument("--only-ack", action="store_true", help="run the source checks and the acknowledgment scenarios (E reply, E2 reaction) only")
+    ap.add_argument("--only-ack", action="store_true", help="run the source checks and the acknowledgment scenarios (E reply, E2 reaction, E3 post gate off) only")
     args = ap.parse_args(argv)
     chat_sh = os.path.join(args.agent_dir, "slack-chat.sh")
     results = []
@@ -540,8 +580,31 @@ def main(argv=None):
                       sorted(ts for ts, name in e["reactions"] if name == "white_check_mark") == sorted(ALL3)
                       and sorted(l[0] for l in e["ack_done_lines"]) == sorted(ALL3) and all(l[2] == "white_check_mark" for l in e["ack_done_lines"]),
                       (e["reactions"], e["ack_done_lines"]))
-                check("E2: every reactions.add call carried the fixture channel and a timestamp; the fake curl recorded no Authorization header",
-                      e["curl_calls"] and all(("channel=%s" % CH) in c["data"] and "timestamp=" in c["data"] and "Authorization" not in c["data"] for c in e["curl_calls"]), e["curl_calls"][:3])
+                check("E2: every reactions.add call carried the fixture channel and a timestamp",
+                      e["curl_calls"] and all(("channel=%s" % CH) in c["data"] and "timestamp=" in c["data"] for c in e["curl_calls"]),
+                      [(c["url"], c["data"]) for c in e["curl_calls"][:3]])
+                on_line = [c["argv"] for c in e["curl_calls"] if any(PLANTED_TOKEN in w or "Authorization" in w for w in c["argv"])]
+                check("E2: no word of any curl command line (%d call(s)) carries the bot token or an Authorization header - a command line is readable by every local user in ps" % len(e["curl_calls"]),
+                      e["curl_calls"] and not on_line, on_line[:2])
+                want = 'header = "Authorization: Bearer %s"' % PLANTED_TOKEN
+                off_stdin = [(c["argv"], c["stdin"], c["verdict"]) for c in e["curl_calls"]
+                             if not (any(a in ("-K", "--config") and b == "-" for a, b in zip(c["argv"], c["argv"][1:])) or "-K-" in c["argv"])
+                             or want not in [x.strip() for x in c["stdin"].splitlines()] or c["verdict"] != "ok"]
+                check("E2: every call read the token's Authorization header from stdin through -K - (curl's config: %s), and the fake answered ok" % want.replace(PLANTED_TOKEN, "<the planted token>"),
+                      e["curl_calls"] and not off_stdin, off_stdin[:2])
+
+        # ---- E3: the reaction form with the post gate off (SLACK_POST_ENABLED=false): a reaction is a write to Slack, so it
+        # follows the gate slack-post.sh refuses every post behind - nothing is acknowledged; the answers go through the fake
+        # slack-post.sh, which (unlike the real one) never refuses, so the run still ends with every message handled
+        e = run_scenario(chat_sh, env_extra={"SLACK_POST_ENABLED": "false"}, keep=args.keep, label="E3", ack="reaction")
+        check("E3 (reaction form, the post gate off): the responder ran to the STOP flag (rc 0), all 3 messages answered through the fake slack-post.sh, the inbox empty, in %ss" % e["seconds"],
+              e["rc"] == 0 and answered_all(e) and landed_all(e), (e["model"], e["out"][-300:] if e["rc"] != 0 else ""))
+        check("E3: NOTHING acknowledged with the post gate off - no curl call (no reactions.add), no acks.jsonl line, no CHAT ACK, CHAT ACK FAILED or CHAT ACK DONE line, no 'Got it' post",
+              not e["curl_calls"] and not e["acks"] and not e["ack_lines"] and not e["ack_failed_lines"] and not e["ack_done_lines"] and not e["ack_posts"],
+              (e["reactions"], e["acks"][:2], e["ack_lines"][:2], e["ack_failed_lines"]))
+        check("E3: the CHAT START warning says the post gate is off and that no message is acknowledged",
+              re.search(r" CHAT WARNING post gate off \(SLACK_POST_ENABLED=false\) - .*none is acknowledged", e["log"]) is not None,
+              [l for l in e["log"].splitlines() if "CHAT WARNING" in l][:2])
 
     if args.only_ack:
         ack_scenarios()

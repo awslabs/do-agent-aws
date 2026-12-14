@@ -38,8 +38,20 @@ issue.
   (values of secret-named settings, mounted AWS credentials, common token shapes) before it is sent.
 * **What the host runs is read-only inside.** The checkout (`/do-agent-aws`), `~/.aws` and `~/.kube` are mounted
   read-only, so a command in the container cannot change what a host script, a `credential_process` or a kubeconfig
-  `exec` plugin runs next; no process in the container gains privileges through a setuid binary (`no-new-privileges`
-  on every target). To change the harness, the agent works in a clone under `/wd/projects` and you review the branch.
+  `exec` plugin runs next. The AWS token caches (`~/.aws/sso/cache`, `~/.aws/cli/cache`) are read-only with the rest
+  of `~/.aws`: the container reads the token of your `aws sso login`, and an expired one is renewed on the host. No
+  process in the container gains privileges through a setuid binary (`no-new-privileges`
+  on every target, with the one exception below). To change the harness, the agent works in a clone under
+  `/wd/projects` and you review the branch.
+  Two operator opt-ins in `.env.local` undo the read-only mounts: `MOUNT_CHECKOUT_RW=true` mounts the checkout
+  read-write (docker, compose and swarm targets) and `MOUNT_CREDENTIALS_RW=true` mounts `~/.aws` and `~/.kube`
+  read-write (docker target). With either one on, a command in the container can make the host run code as you (a
+  changed `.env.local` or host script, a new `credential_process` or `exec` plugin), and `./run.sh` prints a WARNING at
+  every start. Set one only on a host where nothing untrusted can reach the agent. The exception to
+  `no-new-privileges` is the docker target's `AGENT_SECURITY_OPTS`: on a host with the snap package of Docker, whose
+  AppArmor profile refuses a container's first exec with the option, `AGENT_SECURITY_OPTS=""` in `.env.local` starts
+  the agent without it, and `./run.sh` prints a WARNING at every start while the option is missing; the fix that keeps
+  the protection is the docker-ce engine in place of the snap. The compose file and the Kubernetes pod keep it fixed.
 * **What the build installs is pinned.** The base image is an Ubuntu LTS image from Amazon ECR Public, by digest; uv, Bun,
   nvm's installer, BuildKit's client, swagger-ui and the ttyd fallback are pinned releases checked against their
   sha256; npm and Claude Code are pinned versions; vendored releases are kept byte for byte (`VENDORED.md`); the Goals
@@ -62,7 +74,7 @@ Trust boundaries:
 | B7 | Cluster ingress (kubernetes target) | ClusterIP service; the Ingress only on opt-in; the proxy refuses ingress traffic until `UI_HOME_ALLOW_FROM` and `UI_HOME_HOSTNAMES` open it |
 | B8 | Other web pages in your browser -> home proxy | The same-origin gate on every route (403 for a foreign `Origin`); ttyd's own origin check on the terminal's websocket |
 | B9 | Channel members and bots -> the agent's inbox | `SLACK_ALLOWED_USERS` (empty admits no one); other bots' messages never read; the safe permission values for unattended calls |
-| B10 | Agent container -> files the host runs | The checkout, `~/.aws` and `~/.kube` read-only; `no-new-privileges` |
+| B10 | Agent container -> files the host runs | The checkout, `~/.aws` and `~/.kube` read-only (unless you opt in with `MOUNT_CHECKOUT_RW` or `MOUNT_CREDENTIALS_RW`: a WARNING at every start); `no-new-privileges` (on the docker target `AGENT_SECURITY_OPTS`: a start without it is a WARNING) |
 
 Threats:
 
@@ -80,7 +92,7 @@ Threats:
 | T10 | Markup in a transcript runs as script in the LogLearner dashboard | The route's Content-Security-Policy admits only the dashboard's own scripts (by sha256) | Low; fixed upstream when the vendored release is |
 | T11 | A web page you visit drives the terminal or posts to a UI (cross-site WebSocket hijacking, CSRF) | B8 (`test-origin-gate.sh`, `test9.sh` check 7d) | Low |
 | T12 | A channel member or another bot makes the agent run commands | B9 (`test-slack-senders.sh`) | With the opt-in bypass, each named person has the container's authority |
-| T13 | A command in the container plants code the host runs (`.env.local`, `credential_process`, kube `exec`) | B10 (`test-mounts.sh`) | Low; the writable token caches hold data, which the host never runs |
+| T13 | A command in the container plants code the host runs (`.env.local`, `credential_process`, kube `exec`) | B10 (`test-mounts.sh`) | Low by default: the checkout, `~/.aws` (its token caches included) and `~/.kube` are read-only. With `MOUNT_CHECKOUT_RW` or `MOUNT_CREDENTIALS_RW` on, the container can plant such code again: your opt-in, with a WARNING at every start |
 | T14 | A tampered download at build time (an installer piped into a shell, a moving base image) | Base images by digest (the agent's and the Goals board's, and the board's sidecars); pinned, checksum-verified releases; pinned npm and Claude Code | apt packages (signed by Ubuntu) and npm lockfile installs are trusted at their pinned versions; the AWS CLI (AWS's installer over HTTPS), the memory API's Python dependencies and the official Claude plugin marketplace resolve at build time (each build's versions are in `THIRD-PARTY-LICENSES`, scanned by the CVE gate); the opt-in Plane board's images are pinned by release tag |
 | T15 | A prompt-injected agent reads the secrets in its environment and sends them out | Secrets Manager with names-only logging; masked posts; tokens with the least scope | Every process of the container can read the secrets it was given, and the docker target has no egress filter: use scoped tokens, and the sandbox target (deny-by-default egress) or VPC egress filtering for untrusted inputs |
 | T16 | More exposure on Kubernetes than intended (Ingress, extra replicas, privilege) | Ingress and autoscaler opt-in; the pod runs as uid 1000 with no privilege escalation, no capabilities, RuntimeDefault seccomp | Low |
@@ -125,13 +137,15 @@ configuration you set, change or add is yours to secure.** That includes, withou
 
 * **Who can reach the UIs:** `UI_BIND_HOST`, `UI_HOME_ALLOW_FROM`, `UI_HOME_HOSTNAMES`, any tunnel, port-forward or proxy
   you put in front of the home port, and the Kubernetes Ingress you opt into.
-* **Who can drive the agent:** `SLACK_ALLOWED_USERS` (`anyone` admits every person in the watched channels), the
-  permission bypass you opt into in `.env.local`, and everyone with access to the terminal.
+* **Who can drive the agent:** `SLACK_ALLOWED_USERS` (`*`, or `anyone`, which is the same, admits every person in the
+  watched channels, and in a shared channel that includes members of other workspaces), the permission bypass you opt
+  into in `.env.local`, and everyone with access to the terminal.
 * **What the agent can do:** the AWS credentials, IAM roles and Bedrock access you give the container; the Slack, GitHub,
   Telegram and mail tokens and the scopes you grant them; who can read the secret in AWS Secrets Manager; the cluster
   credentials and RBAC you mount.
 * **What the container can touch:** every mount or volume you add (the harness mounts the checkout, `~/.aws` and `~/.kube`
-  read-only) and the files under `wd/`.
+  read-only unless you set `MOUNT_CHECKOUT_RW` or `MOUNT_CREDENTIALS_RW`), the files under `wd/` and the container
+  options you change (`AGENT_SECURITY_OPTS`, which carries `no-new-privileges`).
 * **What you enable:** the optional components (the Plane board, the board relay, the spokes), the plugins, skills and MCP
   servers you install, and every third-party service they connect to.
 * **Where it runs:** the host, the network, the AWS account, patching, disk encryption, egress control, logging and

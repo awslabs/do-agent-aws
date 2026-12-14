@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 """Score each backtest run against its ground truth with two model lineages, and write a report.
 
 Each judge (Claude Opus 5.5 and GPT-6 Astra on Bedrock) gets the ground truth, the rubric, the must-pass criteria, the

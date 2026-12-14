@@ -817,10 +817,11 @@ http {
 	#     so it is one of the harness's own pages (kanban.localhost's live sync on kanban-sync.localhost, a host route
 	#     linking back home). A page on another port or another site (https://evil.example, a dev server on
 	#     localhost:3000) is foreign
-	# \$origin_refused is 1 for a foreign Origin on a request that asks to upgrade (Upgrade: websocket). A plain HTTP
-	# request from another origin still reaches its route: the browser's CORS keeps the answer from that page, and the
-	# routes that act on a request (the knowledge import, the sign-ins, the chat send box, the tmux-agent dashboard)
-	# keep their own Origin checks and their own refusal pages
+	# \$origin_refused is 1 for a foreign Origin on a request that asks to upgrade (Upgrade: websocket). It is the
+	# narrower of the two gates every server block carries: a plain HTTP request from another origin does not reach its
+	# route either, because the same-origin gate below (\$foreign_origin) refuses it with 403 at server level in every
+	# block. The routes that act on a request (the knowledge import, the sign-ins, the chat send box, the tmux-agent
+	# dashboard) keep their own Origin checks and their own refusal pages behind it
 	map "\$http_origin|\$http_host" \$origin_foreign {
 		default 1;
 		"~^\|" 0;
@@ -831,9 +832,16 @@ http {
 		default 0;
 		"~^1\|." 1;
 	}
-	# \$foreign_origin is 1 for any request whose Origin is not this exact Host (no Origin is fine); the server and
-	# location gates refuse it with a 403. \$sync_foreign_origin relaxes that for the live-sync route alone: a foreign
-	# Origin is admitted there when \$sync_origin matched it.
+	# The same-origin gate (cross-site WebSocket hijacking and cross-site requests): \$foreign_origin is 1 for any request
+	# whose Origin is not this exact Host (no Origin is fine: curl, a CLI, a same-origin navigation). A browser sends
+	# Origin on every WebSocket handshake and on every cross-origin request, so every server block below, the 421 default
+	# server included, refuses such a request with 403 at server level, before any location runs or any upstream sees it -
+	# a page the operator visits can neither open ws://localhost:<home port>/tmux/ws and type into the agent's shell nor
+	# post to a UI. The render stops when a block lacks it (the check after nginx.conf is written). The scheme is not
+	# compared, so a TLS front end before this listener keeps working; host names compare case-insensitively.
+	# \$sync_foreign_origin relaxes it for the live-sync route alone, the harness's one cross-origin flow (kanban.<home
+	# host> reading kanban-sync.<home host>): a foreign Origin is admitted there when \$sync_origin matched it.
+	# test-origin-gate.sh proves both, and that the terminal never upgrades for a foreign Origin.
 	map "\$http_origin|\$http_host" \$foreign_origin {
 		default 1;
 		"~^\|" 0;
@@ -915,7 +923,8 @@ cat << EOF
 	server {
 		listen ${UI_LISTEN_HOST}:${UI_PORT_HOME} default_server;
 		server_name _;
-		$(origin_gate)
+		if (\$foreign_origin) { return 403; }
+$(origin_gate)
 		return 421;
 	}
 
@@ -1729,6 +1738,36 @@ GATE_SERVERS=$(grep -cE '^[[:space:]]*server[[:space:]]*\{' "${HOME_DIR}/nginx.c
 GATE_GATES=$(grep -cF 'if ($origin_refused) { return 403; }' "${HOME_DIR}/nginx.conf")
 if [ "${GATE_SERVERS}" -lt 1 ] || [ "${GATE_SERVERS}" != "${GATE_GATES}" ]; then
 	echo "home-render: ERROR - ${GATE_GATES} Origin gate(s) for ${GATE_SERVERS} server block(s) in ${HOME_DIR}/nginx.conf; every server block needs \$(origin_gate)" >&2
+	exit 1
+fi
+# Every server block also carries the same-origin gate (\$foreign_origin, the http block above) at server level,
+# before its first location or return; the live-sync block (kanban-sync.localhost) carries the board's variant,
+# \$sync_foreign_origin, instead. A server block added without it would pass a request from a page on another site to
+# its routes again (a cross-site post to a UI, a websocket from another route's page), so the render stops and names the
+# block. The blocks are read as this script writes them ("server {" and its "}" one tab in, the server-level lines two
+# tabs in); a block written otherwise fails the check too: one whose closing "}" is not read before the next block or
+# the end is named, and the blocks judged at their "}" must be all the server blocks counted above
+GATE_UNGATED=$(awk -v servers="${GATE_SERVERS}" '
+	function add(s) { ungated = ungated (ungated == "" ? "" : ", ") s }
+	function unclosed() { add(name " (its closing brace is not written as this check reads it)") }
+	$0 == "\tserver {" { if (inside) unclosed(); inside = 1; name = "?"; strict = relaxed = answered = 0; next }
+	inside && $0 == "\t}" {
+		inside = 0; judged++
+		if (name == "kanban-sync.localhost" ? !relaxed : !strict) add(name)
+		next
+	}
+	inside && /^\t\tserver_name[ \t]/ { name = $2; sub(/;$/, "", name) }
+	inside && !answered && $0 == "\t\tif ($foreign_origin) { return 403; }" { strict = 1 }
+	inside && !answered && $0 == "\t\tif ($sync_foreign_origin) { return 403; }" { relaxed = 1 }
+	inside && /^\t\t(location|return)[ \t]/ { answered = 1 }
+	END {
+		if (inside) unclosed()
+		if (judged != servers) add("(" (servers - judged) " of the " servers " server blocks not written as this check reads them)")
+		printf "%s", ungated
+	}
+' "${HOME_DIR}/nginx.conf")
+if [ -n "${GATE_UNGATED}" ]; then
+	echo "home-render: ERROR - server block(s) without the same-origin gate at server level before their first location or return in ${HOME_DIR}/nginx.conf: ${GATE_UNGATED}; every server block needs if (\$foreign_origin) { return 403; } (kanban-sync.localhost: if (\$sync_foreign_origin) { return 403; })" >&2
 	exit 1
 fi
 

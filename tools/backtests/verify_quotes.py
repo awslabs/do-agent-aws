@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
 """Every evidence quote of every catalog case is present, verbatim, in the document its locator names.
 
 Usage: verify_quotes.py <backtests.json> [--roots name=dir ...] [id ...]

@@ -22,9 +22,13 @@ fi
 ./test-exec.sh || exit 1
 # build.sh's preflight and .env's conditional mounts are host-side behaviour too: planted docker stubs on PATH
 ./test-preflight.sh || exit 1
-# the agent container's mounts, with real docker and the image just built: what the host runs (the checkout, ~/.aws,
-# ~/.kube) is read-only inside, /wd and the token caches writable (docs/manual/install.md "Container user")
+# the agent container's mounts, with real docker and the image just built: what the host runs (the checkout, ~/.aws with
+# its token caches, ~/.kube) is read-only inside, /wd writable (docs/manual/install.md "Container user")
 ./test-mounts.sh || exit 1
+# the same mounts from .env's maps and ./run.sh with docker stubbed: every mount of the checkout, ~/.aws and ~/.kube is
+# :ro by default, each read-write opt-in (MOUNT_CHECKOUT_RW, MOUNT_CREDENTIALS_RW) and a start without no-new-privileges
+# prints its WARNING
+./test-ro-mounts.sh || exit 1
 # the kubernetes target's manifests: the Ingress and the HorizontalPodAutoscaler are opt-in (KUBERNETES_INGRESS, KUBERNETES_HPA)
 ./test-kubernetes.sh || exit 1
 # SECURITY.md's table of who is responsible for each class of finding, and its configuration disclaimer: files only, no container
@@ -56,6 +60,36 @@ fi
 # renders then builds the kit, run.sh creates the sandbox with the descriptor's sizes, status.sh, exec.sh, stop.sh and
 # logs.sh drive it, the preflight names each gap, and the docker target's commands are unchanged
 ./test-sandbox.sh || exit 1
+# login.sh, with aws and docker stubbed on PATH: an ECR token goes only to the Amazon ECR registry host REGISTRY names (the
+# region of its host name, without the trailing /), on docker login's stdin only; an empty REGISTRY, or one that is not an
+# ECR registry host, is refused before aws or docker runs; ./login.sh public and ./login.sh <registry> as before
+./test-login.sh || exit 1
+# the sandbox target's secret setup (to/sandbox/setup-secrets.sh, cleanup-secrets.sh), with sbx stubbed on PATH and HOME in a
+# scratch directory: a rotated key replaces the token script whole, DRY_RUN writes nothing, a WARNING names
+# AWS_BEARER_TOKEN_BEDROCK and never its value, and the cleanup removes exactly what the setup wrote
+./test-sandbox-secrets.sh || exit 1
+# the terminal's cross-site WebSocket guard (SECURITY.md B8, T11): the home proxy's same-origin gate on every server block
+# of the rendered config, and ttyd started only with its own origin check (-O); bash and python3, no container
+./test-ws-origin.sh || exit 1
+# who can make the agent run commands through Slack (docs/deployment-checklist.md items 4 and 5): the safe permission values
+# by default, the bypass only when asked for, and the intake's allowlist (empty admits nobody, ids, *), other bots never
+# read; slack-watch.sh against a local stub of the Slack API, no Slack, no claude. The watch parses Slack's JSON with node
+# and reads file sizes and inodes with GNU stat (the image has both; on macOS, gstat from GNU coreutils stands in): on a host
+# without them the test is skipped, and says so
+if ! command -v node > /dev/null 2>&1; then
+	echo "SKIPPED: test-slack-permissions.sh needs node on this host (slack-watch.sh parses Slack's JSON with it)"
+elif ! stat -c %s test.sh > /dev/null 2>&1 && ! command -v gstat > /dev/null 2>&1; then
+	echo "SKIPPED: test-slack-permissions.sh needs GNU stat on this host (stat -c, or gstat from GNU coreutils)"
+else
+	./test-slack-permissions.sh || exit 1
+fi
+# the SSM tunnel scripts (docs/manual/install.md "Reaching the UIs with an SSM tunnel"), with aws and the plugin stubbed:
+# the pid and log outside wd/, a recorded pid signalled only when it is the tunnel, and the plugin installed only from
+# the pinned release with its pinned SHA-256
+./test-tunnel.sh || exit 1
+# tools/backtests/run_backtests.py, with docker and curl stubbed: a transcript name the container chooses reaches docker
+# as one word and never a shell on this host
+./test-backtests.sh || exit 1
 # Host-side check of the kanban board's server image (docs/manual/boards.md "Kanban board"): its static bundle must be the
 # restored board, not vibe-kanban's sunset page; the image is ./build.sh's, so no container needs to be running
 if [ "${UI_VIBE_KANBAN}" == "true" ]; then
