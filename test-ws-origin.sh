@@ -23,8 +23,10 @@
 #      passes no Origin, the request's own origin and another route of the same listener on the same port, and leaves a
 #      plain request (no Upgrade header) to the same-origin gate
 #   3. PLANTED CONTROLS, the render's own check: copies of home-render.sh with one same-origin gate removed (the default
-#      server's, a host route's, the live-sync route's variant) exit non-zero and name the block; a copy with one
-#      $(origin_gate) removed exits non-zero and names the count; the unchanged copy, in the same place, renders
+#      server's, a host route's, the live-sync route's variant) exit non-zero and name the block; so does a copy with a
+#      host route's gate removed and its closing brace written another way ("} # <name>", which the check does not read
+#      as the block's end); a copy with one $(origin_gate) removed exits non-zero and names the count; the unchanged
+#      copy, in the same place, renders
 #   4. ui-start.sh's terminal start (its UI_TMUX block, run alone with start_ui recording the command): ttyd gets -O
 #      (--check-origin) with both ttyd lines' option lists (1.6.x: -R/--readonly, 1.7+: -W/--writable), writable and
 #      watch-only; a ttyd whose --help has no --check-origin is not started at all (no start_ui) and an ERROR on stderr
@@ -282,6 +284,25 @@ PY
 	grep -qF "nginx.conf: ${BLOCK}; " "${D}/mutant/strict-${N}.log" \
 		|| fail "the refused render does not name the block ${BLOCK}: $(tail -3 "${D}/mutant/strict-${N}.log")"
 done
+# a host route's gate removed and its closing brace written another way: the block is still judged, and named
+python3 -I - "${AGENT_DIR}/home-render.sh" "${D}/mutant/unclosed.sh" << 'PY' || fail "could not plant the mutant with hindsight.localhost's closing brace written another way"
+import sys
+s = open(sys.argv[1]).read()
+at = s.find("\t\tserver_name hindsight.localhost;\n")
+end = s.find("\n\t}\n", at)
+gate = "\t\tif (\\$foreign_origin) { return 403; }\n"
+k = s.find(gate, at)
+if at < 0 or end < 0 or k < 0 or k > end:
+    sys.exit("home-render.sh has no server block hindsight.localhost with its same-origin gate and its closing brace")
+s = s[:end] + "\n\t} # hindsight.localhost\n" + s[end + len("\n\t}\n"):]
+open(sys.argv[2], "w").write(s[:k] + s[k + len(gate):])
+PY
+RENDER_SCRIPT="${D}/mutant/unclosed.sh" render "${D}/mutant/unclosed" "${ROUTES[@]}" \
+	&& fail "a home-render.sh without hindsight.localhost's same-origin gate and with its closing brace written as '} # hindsight.localhost' still rendered (exit 0)"
+grep -q "home-render: ERROR - server block(s) without the same-origin gate" "${D}/mutant/unclosed.log" \
+	|| fail "the render with hindsight.localhost's closing brace written another way stopped for another reason: $(tail -3 "${D}/mutant/unclosed.log")"
+grep -qF "nginx.conf: hindsight.localhost (its closing brace is not written as this check reads it)" "${D}/mutant/unclosed.log" \
+	|| fail "the refused render does not name the block hindsight.localhost: $(tail -3 "${D}/mutant/unclosed.log")"
 # one $(origin_gate) removed: the websocket gate's count
 python3 -I - "${AGENT_DIR}/home-render.sh" "${D}/mutant/home-render.sh" << 'PY' || fail "could not plant the mutant"
 import sys
@@ -295,7 +316,7 @@ RENDER_SCRIPT="${D}/mutant/home-render.sh" render "${D}/mutant/out" "${ROUTES[@]
 RC=$?
 [ "${RC}" -ne 0 ] || fail "a home-render.sh with one server block's \$(origin_gate) removed still rendered (exit 0)"
 grep -q "Origin gate(s) for .* server block(s)" "${D}/mutant/out.log" || fail "the refused render does not name the count: $(tail -3 "${D}/mutant/out.log")"
-echo "ok 3 - a home-render.sh that leaves a server block without its same-origin gate stops the render and names the block (_, hindsight.localhost, kanban-sync.localhost); one without a websocket gate stops it too ($(grep -o '[0-9]* Origin gate(s) for [0-9]* server block(s)' "${D}/mutant/out.log")); the unchanged copy renders"
+echo "ok 3 - a home-render.sh that leaves a server block without its same-origin gate stops the render and names the block (_, hindsight.localhost, kanban-sync.localhost; hindsight.localhost also with its closing brace written another way); one without a websocket gate stops it too ($(grep -o '[0-9]* Origin gate(s) for [0-9]* server block(s)' "${D}/mutant/out.log")); the unchanged copy renders"
 
 # --- 4: ttyd gets -O, and a ttyd without the option is not started ---
 extract_tmux()

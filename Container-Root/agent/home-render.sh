@@ -1745,12 +1745,14 @@ fi
 # \$sync_foreign_origin, instead. A server block added without it would pass a request from a page on another site to
 # its routes again (a cross-site post to a UI, a websocket from another route's page), so the render stops and names the
 # block. The blocks are read as this script writes them ("server {" and its "}" one tab in, the server-level lines two
-# tabs in); a block written otherwise fails the check too
+# tabs in); a block written otherwise fails the check too: one whose closing "}" is not read before the next block or
+# the end is named, and the blocks judged at their "}" must be all the server blocks counted above
 GATE_UNGATED=$(awk -v servers="${GATE_SERVERS}" '
 	function add(s) { ungated = ungated (ungated == "" ? "" : ", ") s }
-	$0 == "\tserver {" { inside = 1; blocks++; name = "?"; strict = relaxed = answered = 0; next }
+	function unclosed() { add(name " (its closing brace is not written as this check reads it)") }
+	$0 == "\tserver {" { if (inside) unclosed(); inside = 1; name = "?"; strict = relaxed = answered = 0; next }
 	inside && $0 == "\t}" {
-		inside = 0
+		inside = 0; judged++
 		if (name == "kanban-sync.localhost" ? !relaxed : !strict) add(name)
 		next
 	}
@@ -1759,7 +1761,8 @@ GATE_UNGATED=$(awk -v servers="${GATE_SERVERS}" '
 	inside && !answered && $0 == "\t\tif ($sync_foreign_origin) { return 403; }" { relaxed = 1 }
 	inside && /^\t\t(location|return)[ \t]/ { answered = 1 }
 	END {
-		if (blocks != servers) add("(" (servers - blocks) " of the " servers " server blocks not written as this check reads them)")
+		if (inside) unclosed()
+		if (judged != servers) add("(" (servers - judged) " of the " servers " server blocks not written as this check reads them)")
 		printf "%s", ungated
 	}
 ' "${HOME_DIR}/nginx.conf")
