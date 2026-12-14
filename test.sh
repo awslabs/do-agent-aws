@@ -74,11 +74,14 @@ fi
 # who can make the agent run commands through Slack (docs/deployment-checklist.md items 4 and 5): the safe permission values
 # by default, the bypass only when asked for, and the intake's allowlist (empty admits nobody, ids, *), other bots never
 # read; slack-watch.sh against a local stub of the Slack API, no Slack, no claude. The watch parses Slack's JSON with node
-# (the image has it): on a host without node the test is skipped, and says so
-if command -v node > /dev/null 2>&1; then
-	./test-slack-permissions.sh || exit 1
-else
+# and reads file sizes and inodes with GNU stat (the image has both; on macOS, gstat from GNU coreutils stands in): on a host
+# without them the test is skipped, and says so
+if ! command -v node > /dev/null 2>&1; then
 	echo "SKIPPED: test-slack-permissions.sh needs node on this host (slack-watch.sh parses Slack's JSON with it)"
+elif ! stat -c %s test.sh > /dev/null 2>&1 && ! command -v gstat > /dev/null 2>&1; then
+	echo "SKIPPED: test-slack-permissions.sh needs GNU stat on this host (stat -c, or gstat from GNU coreutils)"
+else
+	./test-slack-permissions.sh || exit 1
 fi
 # the SSM tunnel scripts (docs/manual/install.md "Reaching the UIs with an SSM tunnel"), with aws and the plugin stubbed:
 # the pid and log outside wd/, a recorded pid signalled only when it is the tunnel, and the plugin installed only from
