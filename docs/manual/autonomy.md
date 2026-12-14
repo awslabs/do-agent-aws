@@ -198,6 +198,10 @@ line changed meanwhile) - and appends its one progress line with `/agent/notes-a
 refuses it every goal: the serial fire keeps editing the goals file itself, as its prompt says. The notes lines of two
 workers may interleave; each names its fire and goal. The board mirrors record each worker's own goal
 (`fire-start --goal-key`), so two cards move at once and a worker's end never credits another worker's goal.
+Under the safe permission value (`AUTONOMY_LOOP_CLAUDE_OPTS` unset) a worker cannot run `goals-mark.sh` or
+`notes-append.sh`: give them their own allow rules in the override, or use the opt-in. That is why `serial` stays the
+shipped mode. A goals file with no goal in the checkbox or `## Goal` form has no open goal for the planner, so in this
+mode the loop stops on it at once, where a serial fire works it.
 
 *Priority.* The marker is a leading parenthesised note on the goal line, `- [ ] (priority: high) <goal> ...`, so it
 changes no board card (both mirrors key a card by the text without its leading notes).
