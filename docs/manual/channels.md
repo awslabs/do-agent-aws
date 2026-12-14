@@ -126,9 +126,9 @@ through the home proxy at `http://localhost:8000/comms/` (see "Home page and rev
 reach it with `ssh -L 8502:127.0.0.1:8502 user@host`, then open `http://localhost:8502`.
 With `COMMS_UI_ENABLED=false` no comms dashboard runs and no comms port or route exists (the
 watcher below has its own gate). The write
-surface is a separate gate and ships **on** (`COMMS_UI_WRITE_ENABLED=true`): the dashboard
-includes the engine's human-gated write surface, where nothing ever auto-sends (see below). Set
-`COMMS_UI_WRITE_ENABLED=false` for the strictly read-only viewer.
+surface is a separate gate and ships **off** (`COMMS_UI_WRITE_ENABLED=false`): the dashboard is
+the strictly read-only viewer. Set `COMMS_UI_WRITE_ENABLED=true` for the engine's human-gated
+write surface, where nothing ever auto-sends (see below).
 
 Out of the box the dashboard runs in **demo mode**: on first start it generates
 `/wd/comms/settings.json` keeping only the engine's credential-free fake adapter, and
@@ -144,16 +144,17 @@ credential variables reach the container via `COMMS_ENV_NAMES`. The full walk-th
 channel (Slack incl. corporate workspaces, Telegram, email, Slack Socket Mode), the `core.doctor`
 preflight, and the exact UI field values are in [docs/comms/README.md](../comms/README.md)
 "Connect a real channel". A second gate,
-`COMMS_UI_WRITE_ENABLED` (default `true`), carries the engine's human-gated write surface:
+`COMMS_UI_WRITE_ENABLED` (default `false`), carries the engine's human-gated write surface:
 composing STAGES a draft into the outbox and only an explicit human click on that exact text
 sends it - the agent never auto-sends, discard is terminal and kept, and in demo mode the send
-goes to the credential-free fake adapter so the whole cycle is provable offline (`test7.sh`). No
-shipped live adapter has a send path at the pinned engine, so the comms UI cannot post to real
-Slack at this pin; the agent posts there with its own
-`/agent/slack-post.sh` ("Slack connectivity" above). Set `COMMS_UI_WRITE_ENABLED=false` for the
-strictly read-only viewer: every database opens read-only and the engine's send layer is never
-even imported. The agent's own gated posting feature is "Slack connectivity" above, a different
-thing. Engine state lives under `/wd/comms` and survives container
+goes to the credential-free fake adapter so the whole cycle is provable offline (`test7.sh`). At
+the pinned engine the Slack adapter has a send path: with the gate on, a click on a staged draft
+for a channel whose `reply_policy` allows it, with a bot token that has `chat:write`, posts to
+real Slack. The engine's credential-pattern scan runs on that text; the harness's mask
+(`/agent/redact.py`, which the agent's own `/agent/slack-post.sh` applies, "Slack connectivity"
+above) does not. Off, the shipped state, the dashboard is the strictly read-only viewer: every
+database opens read-only and the engine's send layer is never even imported. The agent's own
+gated posting feature is "Slack connectivity" above, a different thing. Engine state lives under `/wd/comms` and survives container
 replacement; manage the UI with `/agent/comms-ui-start.sh` / `comms-ui-stop.sh` /
 `comms-ui-status.sh`. Details, severity definitions, the write-surface gates, and the real-channel
 setup walk-through: [docs/comms/README.md](../comms/README.md).

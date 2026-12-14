@@ -93,8 +93,9 @@ the first poll's backfill - shows as answered in the cycle that polls it, with n
 
 ## Honest limits
 
-* Read-only by authorization; `reply_policy` stays `never` unless you deliberately promote it,
-  and even then no shipped Slack adapter can send.
+* Read-only unless you open three gates: `COMMS_UI_WRITE_ENABLED=true` (shipped `false`), a
+  `reply_policy` you deliberately promote from `never`, and a bot token with `chat:write`; then a
+  person's click on a staged draft posts it (`chat.postMessage`, the adapter's one write method).
 * An answer counts only inside the ask's thread: a reply posted top-level in the channel cannot
   be tied to the ask it answers, and the ask stays open. A message that has a thread with a reply
   from someone other than the asker is answered, whatever that reply says (`threaded_is_answered`,
