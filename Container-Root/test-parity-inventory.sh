@@ -209,7 +209,10 @@ touch "${LP}/STOP"
 W=0; while kill -0 "${LPID}" 2>/dev/null && [ "${W}" -lt 30 ]; do sleep 1; W=$((W + 1)); done
 kill "${LPID}" 2>/dev/null
 grep -q " END rc=0 " "${LP}/loop.log" || fail "6: loop.sh's fire did not end rc=0: $(tail -3 "${LP}/loop.log")"
-cmp -s "${D}/argv-default.expected" "${LP}/argv.txt" || fail "6: loop.sh's default fire argv is not exactly -p and the safe value: $(tr '\n' ' ' < "${LP}/argv.txt")"
+# loop.sh ends every fire's claude call with the three words of its transcript (fire_claude: --output-format stream-json
+# --verbose, the record the plain transcript is made from); loop-once.sh's fire has none
+{ cat "${D}/argv-default.expected"; printf '%s\n' --output-format stream-json --verbose; } > "${D}/argv-loop.expected"
+cmp -s "${D}/argv-loop.expected" "${LP}/argv.txt" || fail "6: loop.sh's default fire argv is not exactly -p, the safe value and the transcript's three words: $(tr '\n' ' ' < "${LP}/argv.txt")"
 [ "$(cat "${LP}/sandbox.txt")" == "unset" ] || fail "6: loop.sh's default fire got IS_SANDBOX (got: $(cat "${LP}/sandbox.txt"))"
 for S in loop.sh loop-once.sh; do
 	grep -qxF 'AUTONOMY_LOOP_FIRE_TIMEOUT=${AUTONOMY_LOOP_FIRE_TIMEOUT:-1500}' "${AGENT_DIR}/${S}" || fail "6: ${S} does not default AUTONOMY_LOOP_FIRE_TIMEOUT to 1500"
@@ -246,7 +249,7 @@ if got != ("--allowedTools Bash(/agent/slack-post.sh:*) Bash(/agent/slack-upload
 if loop_default(sys.argv[2], "SLACK_CHAT_CLAUDE_OPTS") is None or loop_default(sys.argv[2], "SLACK_CHAT_TIMEOUT") is None:
     print("slack-chat.sh defaults not readable"); sys.exit(1)
 PY
-echo "ok 6 - fire authority: the default fire (loop-once.sh and loop.sh) gets exactly -p and the safe value (four rules then acceptEdits) and no IS_SANDBOX, the three-rule value the same way, the opt-in --dangerously-skip-permissions and --permission-mode bypassPermissions (either spelling) IS_SANDBOX=1; both scripts default the timeout to 1500 ${ENV_NOTE}; the inventory reads the scripts' defaults"
+echo "ok 6 - fire authority: the default fire (loop-once.sh and loop.sh) gets exactly -p and the safe value (four rules then acceptEdits; loop.sh's then the transcript's three words) and no IS_SANDBOX, the three-rule value the same way, the opt-in --dangerously-skip-permissions and --permission-mode bypassPermissions (either spelling) IS_SANDBOX=1; both scripts default the timeout to 1500 ${ENV_NOTE}; the inventory reads the scripts' defaults"
 
 # --- 7. the auto-memory setting ---
 MS=${AGENT_DIR}/claude-memory-settings.py

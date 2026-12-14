@@ -2574,7 +2574,9 @@ if ! wait_for_line 20 "STOPPED reason=stop-flag" ${D}/loop60b/loop.state; then
 	fail "60: loop.sh did not stop on the STOP flag within 20s (killed pid ${LOOP_PID} as a fallback)"
 fi
 wait "${LOOP_PID}" 2>/dev/null
-cmp -s ${D}/argv60.expected ${D}/argv60-loop.txt || fail "60: loop.sh's fire got glob-expanded option words: $(tr '\n' ' ' < ${D}/argv60-loop.txt)"
+# loop.sh ends every fire's claude call with the three words of its transcript (fire_claude: --output-format stream-json --verbose)
+{ cat ${D}/argv60.expected; printf '%s\n' --output-format stream-json --verbose; } > ${D}/argv60-loop.expected
+cmp -s ${D}/argv60-loop.expected ${D}/argv60-loop.txt || fail "60: loop.sh's fire got glob-expanded option words: $(tr '\n' ' ' < ${D}/argv60-loop.txt)"
 echo "ok 60 - a fire's option words are split on spaces but never glob-expanded: with paths planted in its working directory that match two rules (planted control: the shell expands them there), loop-once.sh's and loop.sh's fires give claude the words as written"
 
 # --- an operator's value: the fixture of checks 61, 62 and 64 (its exact words - the non-rule options
@@ -2621,7 +2623,8 @@ wait_for_line 20 "FIRE 1 END" ${D}/loop61b/loop.log || loop_fail "61: loop.sh's 
 touch ${D}/loop61b/STOP
 wait_for_line 20 "STOPPED reason=stop-flag" ${D}/loop61b/loop.state || loop_fail "61: loop.sh did not stop on the STOP flag within 20s (killed pid ${LOOP_PID} as a fallback)"
 wait "${LOOP_PID}" 2>/dev/null
-cmp -s ${D}/argv61.expected ${D}/argv61-loop.txt || fail "61: loop.sh's fire did not give claude the spaced rule as one argument: $(tr '\n' '|' < ${D}/argv61-loop.txt)"
+{ cat ${D}/argv61.expected; printf '%s\n' --output-format stream-json --verbose; } > ${D}/argv61-loop.expected   # loop.sh's three transcript words (see 60)
+cmp -s ${D}/argv61-loop.expected ${D}/argv61-loop.txt || fail "61: loop.sh's fire did not give claude the spaced rule as one argument: $(tr '\n' '|' < ${D}/argv61-loop.txt)"
 grep -q "LOOP CONFIG AUTONOMY_LOOP_CLAUDE_OPTS:\|LOOP WARNING AUTONOMY_LOOP_CLAUDE_OPTS:" ${D}/loop61b/loop.log && fail "61: a value whose every word can be a rule was reported: $(grep 'AUTONOMY_LOOP_CLAUDE_OPTS:' ${D}/loop61b/loop.log)"
 # the safe value: its argv byte for byte what it was (ok 19/20's shape, every word one rule, no blank inside parentheses)
 SAFE61="--allowedTools Bash(/agent/slack-post.sh:*) Bash(/agent/recall.sh:*) Bash(/agent/bus-answer.sh:*) --permission-mode acceptEdits"

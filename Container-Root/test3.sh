@@ -59,7 +59,8 @@ fires()
 # (TEST_RUN_OPTS begins with AGENT_ENV_OPTS), so a host whose .env.local widens a fire's tools would hand them to this
 # test's fire, which runs with the host's credentials. start_loop starts the loop without it, as test4's ok 18 runs its
 # fire. Checked first, offline: with a planted value in the environment and a stand-in claude that records its
-# arguments, the loop's fire gets the shipped default options.
+# arguments, the loop's fire gets the shipped default options, then the three words loop.sh ends every fire's claude
+# call with (fire_claude: --output-format stream-json --verbose, the record its transcript is made from).
 # start_loop [NAME=value ...]: /agent/loop.sh without AUTONOMY_LOOP_CLAUDE_OPTS, with the given settings. Run it in the
 # background only (start_loop ... &): exec turns that background shell into env and env into loop.sh, so $! is the loop
 # itself and a kill on a failure path reaches it (without exec, $! was the wrapper shell and the loop went on firing)
@@ -108,7 +109,8 @@ echo "A stand-in fire: there is nothing to do." > ${OPTS_DIR}/GOALS.md
 	kill ${PID} 2>/dev/null
 	exit 0
 ) || exit 1
-printf '%s\n' -p --allowedTools "Bash(/agent/slack-post.sh:*)" "Bash(/agent/slack-upload.sh:*)" "Bash(/agent/recall.sh:*)" "Bash(/agent/bus-answer.sh:*)" --permission-mode acceptEdits > ${OPTS_DIR}/argv.expected
+printf '%s\n' -p --allowedTools "Bash(/agent/slack-post.sh:*)" "Bash(/agent/slack-upload.sh:*)" "Bash(/agent/recall.sh:*)" "Bash(/agent/bus-answer.sh:*)" --permission-mode acceptEdits \
+	--output-format stream-json --verbose > ${OPTS_DIR}/argv.expected
 if [ ! -f ${OPTS_DIR}/argv.txt ]; then
 	echo "Test3 FAILED: the offline check's loop ran no stand-in fire (no ${OPTS_DIR}/argv.txt); its log ends: $(tail -3 ${OPTS_DIR}/loop.log 2>/dev/null | tr '\n' ' ')"
 	exit 1
