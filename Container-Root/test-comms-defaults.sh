@@ -350,8 +350,9 @@ sys.path.insert(0, home)
 from core.config import load_adapter_class
 Slack = load_adapter_class(home + "/channels", "slack")
 assert callable(getattr(Slack, "send", None)), "the slack adapter has no send()"
-mod = sys.modules[Slack.__module__]
-assert getattr(mod, "WRITE_METHODS", None) == frozenset({"chat.postMessage"}), getattr(mod, "WRITE_METHODS", None)
+# the adapter module's own namespace (load_adapter_class does not register the module in sys.modules)
+write_methods = Slack.send.__globals__.get("WRITE_METHODS")
+assert write_methods == frozenset({"chat.postMessage"}), f"the slack adapter's write methods: {write_methods}"
 bot = Slack(auth={"token": "xoxb-test-not-a-token", "channels": "C000TEST"}).capabilities()
 user = Slack(auth={"token": "xoxp-test-not-a-token", "channels": "C000TEST"}).capabilities()
 assert bot.get("send") is True and bot.get("direct") is False, f"bot token: {bot}"
