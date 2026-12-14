@@ -508,7 +508,7 @@ done
 UNCONFIGURED=(AWS_REGION=us-east-1 STUB_AWS=none KUBECONFIG="${T}/no-kubeconfig" SPOKES_REGISTRY="${T}/no-registry.json")
 CONFIGURED=(AWS_REGION=us-east-1 STUB_AWS=ok HOME="${T}/home-git" GIT_USER_NAME="Test Person" SPOKES_REGISTRY="${T}/no-registry.json"
 	GIT_USER_EMAIL=test.person@example.com KUBECONFIG="${KUBE_MNT}/config" STUB_CANI=yes UI_PORT_HEADLAMP="${PORT}"
-	SLACK_BOT_TOKEN=xoxb-full SLACK_CHANNELS=C_OK GH_TOKEN="${PLANT_GH}"
+	SLACK_BOT_TOKEN=xoxb-full SLACK_CHANNELS=C_OK SLACK_ALLOWED_USERS=U0TESTER GH_TOKEN="${PLANT_GH}"
 	STUB_GH_GOOD="${PLANT_GH}" HINDSIGHT_API="http://127.0.0.1:${PORT}" KNOWLEDGE_DIR="${T}/wd/knowledge-pkg"
 	UI_STATUS_BIN="${T}/bin/ui-status-up" BUILDKIT_HOST="unix://${T}/buildkit.sock" STUB_BUILDKIT=ok BUILD_REGISTRY="127.0.0.1:${PORT}"
 	DOCKER_MIN_FREE_GB=0
@@ -1513,7 +1513,7 @@ PY
 one_item bedrock STUB_AWS=ok
 one_item git-identity HOME="${T}/home-git" GIT_USER_NAME="Test Person" GIT_USER_EMAIL=test.person@example.com
 one_item eks KUBECONFIG="${KUBE_MNT}/config" STUB_CANI=yes UI_PORT_HEADLAMP="${PORT}"
-one_item slack SLACK_BOT_TOKEN=xoxb-full SLACK_CHANNELS=C_OK SLACK_ALLOWED_USERS=U_TESTER   # a connection with nobody allowed is a gap (H-4)
+one_item slack SLACK_BOT_TOKEN=xoxb-full SLACK_CHANNELS=C_OK SLACK_ALLOWED_USERS=U0TESTER   # one allowed person (a valid user id): with nobody allowed the connection is a gap
 one_item github GH_TOKEN="${PLANT_GH}" STUB_GH_GOOD="${PLANT_GH}"
 one_item memory HINDSIGHT_API="http://127.0.0.1:${PORT}"
 one_item packages HINDSIGHT_API="http://127.0.0.1:${PORT}" KNOWLEDGE_DIR="${T}/wd/knowledge-pkg" HINDSIGHT_SEED_DIR="${T}/seed-missing"
