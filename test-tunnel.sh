@@ -35,6 +35,14 @@
 #      folder a linked pid file, log file or folder is refused (exit 1) by all three - but a linked log by tunnel-stop.sh,
 #      which does not use the log - before any aws call and without a signal, the target unchanged and not printed
 #   6. -h and --help print the usage, exit 0; any other argument is refused by name with the usage, exit 2; no aws call
+#   7. tunnel-install.sh installs the pinned release only, and only a file with the pinned SHA-256: run alone with stubs
+#      for uname (each route: macOS x86_64 and arm64, Linux x86_64 and aarch64 with dpkg and with rpm, Windows), curl (it
+#      writes a PLANTED artifact that is not the plugin), sudo, dpkg, rpm, dnf, unzip, cygpath, powershell.exe and brew,
+#      and the system's tools it needs, nothing else on PATH: each route fetches its file of PLUGIN_VERSION (never
+#      plugin/latest), refuses it by its SHA-256 (exit 1), runs no install step and leaves nothing in TMPDIR; with
+#      sha256sum, shasum or openssl alone the check works, with none of them it refuses; Homebrew, when there, installs the
+#      cask and nothing is downloaded, and when brew fails the bundle is checked the same way. CONTROL: a copy whose pins
+#      are the planted artifact's sum reaches each route's install step, so the harness sees an install when one happens
 # Usage: bash test-tunnel.sh [--scripts <dir>] [<check>...] - --scripts tests the tunnel-*.sh in <dir> instead of this
 # checkout's (.env and .fun stay this checkout's): the planted control, with the scripts of an earlier commit
 # (git show <commit>:tunnel-stop.sh > <dir>/tunnel-stop.sh, and so on); <check> is a check's number, all when none is given.
@@ -45,17 +53,17 @@ CHECKS=""
 
 usage()
 {
-	echo "Usage: $0 [--scripts <dir>] [<check>...] - the tunnel scripts' host test, checks 1-6 (all when none is given); --scripts <dir> tests the tunnel-*.sh in <dir>"
+	echo "Usage: $0 [--scripts <dir>] [<check>...] - the tunnel scripts' host test, checks 1-7 (all when none is given); --scripts <dir> tests the tunnel-*.sh in <dir>"
 }
 while [ $# -gt 0 ]; do
 	case "$1" in
 		-h|--help) usage; exit 0 ;;
 		--scripts) [ -d "$2" ] || { echo "test-tunnel.sh: --scripts needs a folder"; usage; exit 2; }; SCRIPTS=$(cd "$2" && pwd); shift 2 ;;
-		[1-6]) CHECKS="${CHECKS} $1"; shift ;;
+		[1-7]) CHECKS="${CHECKS} $1"; shift ;;
 		*) echo "test-tunnel.sh: unknown argument '$1'"; usage; exit 2 ;;
 	esac
 done
-[ -n "${CHECKS}" ] || CHECKS=" 1 2 3 4 5 6"
+[ -n "${CHECKS}" ] || CHECKS=" 1 2 3 4 5 6 7"
 want() { case "${CHECKS} " in *" $1 "*) return 0 ;; esac; return 1; }
 
 D=${BASE_DIR}/scratch/test-tunnel
@@ -594,6 +602,123 @@ if want 6; then
 		done
 	done
 	echo "ok 6 - start, status and stop: -h and --help print the usage (exit 0); -x and a word are refused by name with the usage (exit 2); no aws call"
+fi
+
+# --- 7. tunnel-install.sh: the pinned release only, and only a file with the pinned SHA-256 ---
+if want 7; then
+	I=${D}/checkout-install
+	mkdir -p "${I}" "${D}/sys" "${D}/ibin" "${D}/ibin-dpkg" "${D}/ibin-rpm" "${D}/ibin-brew" "${D}/itmp" \
+		&& cp "${SCRIPTS}/tunnel-install.sh" "${BASE_DIR}/.env" "${BASE_DIR}/.fun" "${I}/" || fail "7: could not copy tunnel-install.sh, .env and .fun"
+	# the system's tools that .env, .fun and tunnel-install.sh use, and nothing else: no real brew, sudo, dpkg, rpm, curl
+	# or session-manager-plugin is on the PATH of these runs; the hash tools each in a folder of its own
+	for T in awk basename cat chmod cksum cut date dirname env grep head hostname id ifconfig ls mkdir mktemp rm sed sort tail tr uniq wc whoami; do
+		P=$(type -P "${T}") && ln -s "${P}" "${D}/sys/${T}"
+	done
+	HASH_TOOLS=""
+	for T in sha256sum shasum openssl; do
+		P=$(type -P "${T}") || continue
+		mkdir -p "${D}/hash-${T}" && ln -s "${P}" "${D}/hash-${T}/${T}" && HASH_TOOLS="${HASH_TOOLS} ${T}"
+	done
+	[ -n "${HASH_TOOLS}" ] || fail "7: this system has none of sha256sum, shasum and openssl"
+	mkdir -p "${D}/hash-none"
+	ALL_HASH=""
+	for T in ${HASH_TOOLS}; do ALL_HASH="${ALL_HASH}:${D}/hash-${T}"; done
+	cat > "${D}/ibin/uname" << 'STUB'
+#!/bin/bash
+# test-tunnel.sh's uname: the system of the route under test
+case "$1" in
+	-s) echo "${STUB_UNAME_S}" ;;
+	-m) echo "${STUB_UNAME_M}" ;;
+	*) echo "${STUB_UNAME_S} test-host 1.0 test ${STUB_UNAME_M}" ;;
+esac
+STUB
+	cat > "${D}/ibin/curl" << 'STUB'
+#!/bin/bash
+# test-tunnel.sh's curl: records its words and writes ${STUB_ARTIFACT} to the -o file; nothing is fetched
+printf '%s|' curl "$@" >> "${STUB_CALLS}"; echo >> "${STUB_CALLS}"
+while [ $# -gt 0 ]; do
+	case "$1" in
+		-o) cat "${STUB_ARTIFACT}" > "$2"; shift 2 ;;
+		*) shift ;;
+	esac
+done
+exit 0
+STUB
+	for T in sudo unzip cygpath powershell.exe ibin-dpkg/dpkg ibin-rpm/rpm ibin-rpm/dnf ibin-brew/brew; do
+		case "${T}" in */*) F=${D}/${T}; T=${T#*/} ;; *) F=${D}/ibin/${T} ;; esac
+		# each records its words and answers 0; brew answers ${STUB_BREW_RC} (0 when unset)
+		X=0
+		# shellcheck disable=SC2016 # expanded by the stub
+		[ "${T}" == "brew" ] && X='${STUB_BREW_RC:-0}'
+		printf '#!/bin/bash\nprintf '"'"'%%s|'"'"' %s "$@" >> "${STUB_CALLS}"; echo >> "${STUB_CALLS}"\nexit %s\n' "${T}" "${X}" > "${F}"
+	done
+	chmod +x "${D}"/ibin/* "${D}"/ibin-dpkg/* "${D}"/ibin-rpm/* "${D}"/ibin-brew/*
+	# PLANTED: the artifact every download gets, a file that is not the plugin
+	printf 'not the Session Manager plugin\n' > "${D}/artifact"
+	PLANTED_SUM=$( (sha256sum "${D}/artifact" || shasum -a 256 "${D}/artifact" || openssl dgst -sha256 -r "${D}/artifact") 2>/dev/null | cut -d ' ' -f 1)
+	[[ "${PLANTED_SUM}" =~ ^[0-9a-f]{64}$ ]] || fail "7: could not hash the planted artifact (${PLANTED_SUM})"
+	PLUGIN_VERSION=$(sed -n 's/^PLUGIN_VERSION=\([0-9][0-9.]*\)$/\1/p' "${I}/tunnel-install.sh")
+	# CONTROL: the same script with the planted artifact's sum for every pin
+	sed "s/[0-9a-f]\{64\}/${PLANTED_SUM}/g" "${I}/tunnel-install.sh" > "${I}/tunnel-install-control.sh" && chmod +x "${I}/tunnel-install-control.sh" \
+		|| fail "7: could not write the control copy"
+	# itun <script> <folders> <uname -s> <uname -m> [NAME=value...] - ./<script> in the install checkout, the environment
+	# emptied, PATH the stub folders given and the system's tools; its output in ${D}/out; prints its exit status
+	itun()
+	{
+		local SCRIPT=$1 DIRS=$2 S=$3 M=$4
+		shift 4
+		: > "${D}/calls"
+		( cd "${I}" && env -i PATH="${DIRS}:${D}/sys" HOME="${D}/home" TMPDIR="${D}/itmp" STUB_CALLS="${D}/calls" \
+			STUB_ARTIFACT="${D}/artifact" STUB_UNAME_S="${S}" STUB_UNAME_M="${M}" "$@" "./${SCRIPT}" ) > "${D}/out" 2>&1 < /dev/null
+		echo $?
+	}
+	installs() { grep -E '^(sudo|dpkg|rpm|dnf|yum|unzip|cygpath|powershell\.exe)\|' "${D}/calls"; }
+	fetched() { sed -n 's/^curl|.*|\(https:[^|]*\)|$/\1/p' "${D}/calls"; }
+	ROUTES="Darwin:x86_64::mac/sessionmanager-bundle.zip Darwin:arm64::mac_arm64/sessionmanager-bundle.zip
+		Linux:x86_64:dpkg:ubuntu_64bit/session-manager-plugin.deb Linux:aarch64:dpkg:ubuntu_arm64/session-manager-plugin.deb
+		Linux:x86_64:rpm:linux_64bit/session-manager-plugin.rpm Linux:aarch64:rpm:linux_arm64/session-manager-plugin.rpm
+		MINGW64_NT-10.0-19045:x86_64::windows/SessionManagerPluginSetup.exe"
+	for R in ${ROUTES}; do
+		S=${R%%:*}; R=${R#*:}; M=${R%%:*}; R=${R#*:}; PM=${R%%:*}; FILE=${R#*:}
+		DIRS=${D}/ibin${PM:+:${D}/ibin-${PM}}${ALL_HASH}
+		WHO="${S%%_*} ${M}${PM:+ ${PM}}"
+		RC=$(itun tunnel-install.sh "${DIRS}" "${S}" "${M}")
+		[ -z "$(installs)" ] || fail "7: tunnel-install.sh (${WHO}) went on to install a download whose SHA-256 is not the pinned one: $(installs | tr '\n' ' ')"
+		[ "${RC}" == "1" ] || fail "7: tunnel-install.sh (${WHO}) exited ${RC} on an artifact that is not the pinned file (expected 1): $(out)"
+		grep -qF "has SHA-256 ${PLANTED_SUM}, not the pinned " "${D}/out" || fail "7: tunnel-install.sh (${WHO}) did not refuse the artifact by its SHA-256: $(out)"
+		[ -n "${PLUGIN_VERSION}" ] && [ "$(fetched)" == "https://s3.amazonaws.com/session-manager-downloads/plugin/${PLUGIN_VERSION}/${FILE}" ] \
+			|| fail "7: tunnel-install.sh (${WHO}) fetched '$(fetched)', not ${FILE} of a pinned release (PLUGIN_VERSION='${PLUGIN_VERSION}')"
+		[ -z "$(ls -A "${D}/itmp")" ] || fail "7: tunnel-install.sh (${WHO}) left files in TMPDIR: $(ls -A "${D}/itmp" | tr '\n' ' ')"
+		# CONTROL: with the planted sum pinned, the route's install step runs
+		RC=$(itun tunnel-install-control.sh "${DIRS}" "${S}" "${M}")
+		[ "${RC}" == "0" ] && [ -n "$(installs)" ] && grep -qF "SHA-256 checked: ${FILE} of release ${PLUGIN_VERSION}" "${D}/out" \
+			|| fail "7: CONTROL: the copy with the planted sum pinned did not install on ${WHO} (exit ${RC}): $(out) $(installs | tr '\n' ' ')"
+	done
+	# each hash tool alone, and none
+	for T in ${HASH_TOOLS} none; do
+		DIRS=${D}/ibin:${D}/ibin-dpkg:${D}/hash-${T}
+		RC=$(itun tunnel-install.sh "${DIRS}" Linux x86_64)
+		if [ "${T}" == "none" ]; then
+			[ "${RC}" == "1" ] && grep -qF "no sha256sum, shasum or openssl here to check" "${D}/out" || fail "7: with no hash tool, tunnel-install.sh did not refuse (exit ${RC}): $(out)"
+			[ -z "$(installs)" ] || fail "7: with no hash tool, tunnel-install.sh installed: $(installs | tr '\n' ' ')"
+			continue
+		fi
+		[ "${RC}" == "1" ] && grep -qF "has SHA-256 ${PLANTED_SUM}, not the pinned " "${D}/out" && [ -z "$(installs)" ] \
+			|| fail "7: with ${T} alone, tunnel-install.sh did not refuse the artifact by its SHA-256 (exit ${RC}): $(out)"
+		RC=$(itun tunnel-install-control.sh "${DIRS}" Linux x86_64)
+		case "${RC} $(installs)" in
+			"0 sudo|dpkg|-i|${D}/itmp/tunnel-install."*"/session-manager-plugin.deb|") ;;
+			*) fail "7: CONTROL: with ${T} alone, the copy with the planted sum pinned did not reach sudo dpkg -i (exit ${RC}): $(out) $(installs | tr '\n' ' ')" ;;
+		esac
+	done
+	# Homebrew: the cask, nothing downloaded; brew failing: the bundle, checked the same way
+	RC=$(itun tunnel-install.sh "${D}/ibin:${D}/ibin-brew${ALL_HASH}" Darwin arm64)
+	[ "${RC}" == "0" ] && grep -qxF "brew|install|--cask|session-manager-plugin|" "${D}/calls" && [ -z "$(fetched)" ] && [ -z "$(installs)" ] \
+		|| fail "7: with brew, tunnel-install.sh did not install the cask alone (exit ${RC}): $(out) $(tr '\n' ' ' < "${D}/calls")"
+	RC=$(itun tunnel-install.sh "${D}/ibin:${D}/ibin-brew${ALL_HASH}" Darwin arm64 STUB_BREW_RC=1)
+	[ "${RC}" == "1" ] && grep -qF "has SHA-256 ${PLANTED_SUM}, not the pinned " "${D}/out" && [ -z "$(installs)" ] \
+		|| fail "7: when brew fails, the bundle was not refused by its SHA-256 (exit ${RC}): $(out) $(installs | tr '\n' ' ')"
+	echo "ok 7 - tunnel-install.sh on macOS x86_64 and arm64, Linux x86_64 and aarch64 (dpkg, rpm) and Windows fetches its file of release ${PLUGIN_VERSION}, refuses one whose SHA-256 is not pinned (exit 1, no install step, TMPDIR empty); with${HASH_TOOLS} each alone the check works, with none it refuses; brew installs the cask with nothing downloaded; CONTROL: a copy with the planted sum pinned installs on every route"
 fi
 
 echo "Test-tunnel succeeded"
