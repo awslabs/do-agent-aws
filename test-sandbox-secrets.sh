@@ -129,7 +129,7 @@ untouched()
 	[ -e "${D}/calls" ] && fail "$1: $2 ran sbx: $(calls | tr '\n' ' ')"
 	return 0
 }
-SECRET_SET="sbx|secret|set|bedrock|--sandbox|${NAME}|--command|"
+SET_CALL="sbx|secret|set|bedrock|--sandbox|${NAME}|--command|"
 
 # --- 1. a key: the 0500 script in the 0700 directory prints it, and sbx stores it ---
 fresh_home 1
@@ -139,7 +139,7 @@ RC=$(run setup-secrets.sh AWS_BEARER_TOKEN_BEDROCK="${KEY1}")
 [ -f "${TS}" ] && perm "${TS}" 500 || fail "1: ${TS} is not a file of mode 0500: $(ls -l "${TS}" 2>&1)"
 [ "$(entries "${TD}")" == "token-${NAME}.sh " ] || fail "1: the directory holds more than the script: $(entries "${TD}")"
 [ "$(provider)" == "${KEY1}" ] || fail "1: the script, run as sbx runs it, does not print the key exactly"
-[ "$(calls)" == "${SECRET_SET}${TS}|--refresh|55m|" ] || fail "1: sbx did not run exactly once, secret set bedrock --sandbox ${NAME} --command ${TS} --refresh 55m: $(calls | tr '\n' ' ')"
+[ "$(calls)" == "${SET_CALL}${TS}|--refresh|55m|" ] || fail "1: sbx did not run exactly once, secret set bedrock --sandbox ${NAME} --command ${TS} --refresh 55m: $(calls | tr '\n' ' ')"
 [ "$(cat "${D}/stored" 2> /dev/null)" == "${KEY1}" ] || fail "1: the value sbx stored from the script is not the key"
 clean 1
 echo "ok 1 - a key: token-${NAME}.sh mode 0500 alone in ~/.local/share/sbx-bedrock mode 0700, printing the key exactly and running nothing of it; sbx secret set bedrock --sandbox ${NAME} --command <it> --refresh 55m, once, stored the key"
@@ -156,7 +156,7 @@ grep -q "Permission denied" "${D}/out" && fail "2: the second run could not writ
 rm -f "${D}/first-script"
 perm "${TD}" 700 && perm "${TS}" 500 || fail "2: after the second run ${TD} is not mode 0700 or ${TS} not mode 0500"
 [ "$(entries "${TD}")" == "token-${NAME}.sh " ] || fail "2: the directory holds more than the script after the second run: $(entries "${TD}")"
-[ "$(calls)" == "${SECRET_SET}${TS}|--refresh|55m|" ] || fail "2: the second run's sbx call changed: $(calls | tr '\n' ' ')"
+[ "$(calls)" == "${SET_CALL}${TS}|--refresh|55m|" ] || fail "2: the second run's sbx call changed: $(calls | tr '\n' ' ')"
 clean 2
 echo "ok 2 - a second run with a new key over the first run's 0500 script: exit 0, the script prints the new key and sbx stored it; the file replaced whole (another file than the first run's), 0700 and 0500, nothing else beside it"
 
