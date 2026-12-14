@@ -127,7 +127,7 @@ FIXTURE_B = [
 def write_exec(path, text):
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
-    os.chmod(path, 0o755)
+    os.chmod(path, 0o700)   # a stub inside this run's mkdtemp directory: the owner runs it, nobody else needs to
 
 
 def read(path):

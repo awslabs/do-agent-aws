@@ -356,12 +356,32 @@ rate_limit_pause()
 # running answer covers it (the job table + the job's inbox line; another person's or a capped conversation gets the
 # "ahead" form). The reply form posts through slack-post.sh (post gate + SLACK_CHANNELS allow-list kept) with its own
 # landed record (ack-<channel>-<ts>.landed, so the answer's one-answer-per-message record is untouched) and WITHOUT
-# SLACK_POST_AFTER_TS (the stale gate is opt-in). Record: one acks.jsonl line {"ts","channel","thread_ts","user","form",
+# SLACK_POST_AFTER_TS (the stale gate is opt-in). The reaction form calls reactions.add itself, so it keeps the rules
+# slack-post.sh keeps for a post: the bot token reaches curl on its stdin (slack_curl), never as a word of its command
+# line, and nothing is acknowledged, in either form, while the post gate is off (ack_on) - a reaction is a write to Slack
+# as much as a post is. Record: one acks.jsonl line {"ts","channel","thread_ts","user","form",
 # "ack_ts","utc","ahead"} + a CHAT ACK line in chat.log (the Comms UI reads both). A failed acknowledgment is retried
 # at the next poll (CHAT ACK FAILED). Nothing here touches the answer path.
+
+# slack_curl <curl args...> - curl with the bot token's Authorization header read from curl's config on stdin (-K -), as
+# slack-post.sh and slack-watch.sh send it: the token is never a word of curl's command line, which every local user can
+# read in ps (and the host, for a process of this container); a here-string, so not in an xtrace either
+slack_curl()
+{
+	curl -K - "$@" <<< "header = \"Authorization: Bearer ${SLACK_BOT_TOKEN}\""
+}
+
+# ack_on - true while a message may be acknowledged: SLACK_CHAT_ACK is not off and the post gate is on (SLACK_POST_EFFECTIVE
+# from /agent/slack-gates.sh, the gate slack-post.sh refuses every post behind). The reply form's post would be refused
+# with the gate off anyway; the reaction form makes its call itself and must not go around the gate
+ack_on()
+{
+	[ "${SLACK_CHAT_ACK}" != "off" ] && [ "${SLACK_POST_EFFECTIVE}" = "on" ]
+}
+
 ack_new()
 {
-	[ "${SLACK_CHAT_ACK}" != "off" ] || return 0
+	ack_on || return 0
 	[ -s "${INBOX}" ] || return 0
 	A_UID=""
 	[ -f "${SLACK_DIR}/identity" ] && A_UID=$(sed -n 's/.*user_id=\([^ ]*\).*/\1/p' "${SLACK_DIR}/identity")
@@ -421,7 +441,7 @@ process.stdout.write(out.length ? out.join("\n") + "\n" : "");' "${INBOX}" "${SL
 		A_RC=1
 		A_POSTED=""
 		if [ "${A_FORM}" = "reaction" ]; then
-			A_RESP=$(curl -sS -m 20 -X POST "${SLACK_API_BASE:-https://slack.com/api}/reactions.add" -H "Authorization: Bearer ${SLACK_BOT_TOKEN}" --data-urlencode "channel=${A_CH}" --data-urlencode "timestamp=${A_TS}" --data-urlencode "name=eyes" 2>/dev/null)
+			A_RESP=$(slack_curl -sS -m 20 -X POST "${SLACK_API_BASE:-https://slack.com/api}/reactions.add" --data-urlencode "channel=${A_CH}" --data-urlencode "timestamp=${A_TS}" --data-urlencode "name=eyes" 2>/dev/null)
 			case "${A_RESP}" in *'"ok":true'*|*already_reacted*) A_RC=0 ;; esac
 		else
 			A_REC=${TRANSCRIPTS}/ack-${A_CH}-${A_TS}.landed
@@ -442,15 +462,16 @@ process.stdout.write(out.length ? out.join("\n") + "\n" : "");' "${INBOX}" "${SL
 # G144 design item 6b: when the answer lands, the eyes reaction of the reaction form is joined by a white_check_mark reaction
 # (reactions.add on the person's message; already_reacted counts as landed). The reply form adds nothing - the answer itself
 # follows the Got-it line. Called after every CHAT REPLY ... ok line; never changes the answer path's return code
-# (CHAT ACK DONE / CHAT ACK DONE FAILED in chat.log, the eyes reaction stays on a failure).
+# (CHAT ACK DONE / CHAT ACK DONE FAILED in chat.log, the eyes reaction stays on a failure). The same rules as ack_new: the
+# token on curl's stdin, nothing while the post gate is off.
 ack_done()
 {
-	[ "${SLACK_CHAT_ACK}" != "off" ] || return 0
+	ack_on || return 0
 	D_TS=$1; D_CH=$2
 	[ -n "${D_TS}" ] && [ -n "${D_CH}" ] && [ -s "${SLACK_DIR}/acks.jsonl" ] || return 0
 	D_LINE=$(grep -F "\"ts\":\"${D_TS}\",\"channel\":\"${D_CH}\"" "${SLACK_DIR}/acks.jsonl" | tail -1)
 	case "${D_LINE}" in *'"form":"reaction"'*) ;; *) return 0 ;; esac
-	D_RESP=$(curl -sS -m 20 -X POST "${SLACK_API_BASE:-https://slack.com/api}/reactions.add" -H "Authorization: Bearer ${SLACK_BOT_TOKEN}" --data-urlencode "channel=${D_CH}" --data-urlencode "timestamp=${D_TS}" --data-urlencode "name=white_check_mark" 2>/dev/null)
+	D_RESP=$(slack_curl -sS -m 20 -X POST "${SLACK_API_BASE:-https://slack.com/api}/reactions.add" --data-urlencode "channel=${D_CH}" --data-urlencode "timestamp=${D_TS}" --data-urlencode "name=white_check_mark" 2>/dev/null)
 	case "${D_RESP}" in
 	*'"ok":true'*|*already_reacted*) log "CHAT ACK DONE ts=${D_TS} channel=${D_CH} reaction=white_check_mark" ;;
 	*) log "CHAT ACK DONE FAILED ts=${D_TS} channel=${D_CH}: reactions.add did not land, the eyes reaction stays" ;;
@@ -819,7 +840,7 @@ if [ -n "${CHAT_OPTS_REPORT}" ]; then
 	fi
 fi
 if [ "${SLACK_POST_EFFECTIVE}" != "on" ]; then
-	log "CHAT WARNING post gate off (${SLACK_POST_REASON}) - messages are handled but no reply can be posted; set SLACK_POST_ENABLED=auto or true"
+	log "CHAT WARNING post gate off (${SLACK_POST_REASON}) - messages are handled but no reply can be posted and none is acknowledged (no reaction either); set SLACK_POST_ENABLED=auto or true"
 fi
 
 # answer_line LINE - handle ONE inbox line (the first one; only the watch appends to the inbox): parse, the skip rules,
@@ -1184,7 +1205,7 @@ while true; do
 			fi
 			# G144: a line the background watch appended AFTER this pass's ack_new read the inbox (fire 3279 measured that
 			# window: dispatched 0.23 s after arrival, acknowledged a poll later) is acknowledged now, before its job starts
-			if [ "${SLACK_CHAT_ACK}" != "off" ] && ! grep -qF "\"ts\":\"${KEY_TS}\"" "${SLACK_DIR}/acks.jsonl" 2>/dev/null; then
+			if ack_on && ! grep -qF "\"ts\":\"${KEY_TS}\"" "${SLACK_DIR}/acks.jsonl" 2>/dev/null; then
 				ack_new
 			fi
 			job_start "${KEY}" "${KEY_TS}" "${LINE}"
