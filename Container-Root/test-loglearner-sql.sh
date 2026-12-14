@@ -115,9 +115,10 @@ elif mode == "view":
 PY
 chk()
 {
-	# chk <index|view> <dashboard dir> <label>: the checker's line; non-zero when a check failed
+	# chk <index|view> <dashboard dir> <label>: the checker's line; non-zero when a check failed. -B: no bytecode is written
+	# next to the files under test (or, through the copy's links, next to the real tree)
 	env HOME="${D}/home" LOGLEARNER_KNOWLEDGE_DIR="${D}/flywheel/knowledge_base" LOGLEARNER_DB="${D}/$3-index.db" \
-		python3 -I "${D}/check.py" "$1" "$2" "${D}/$3-index.db" > "${D}/$3-$1.out" 2>&1
+		python3 -I -B "${D}/check.py" "$1" "$2" "${D}/$3-index.db" > "${D}/$3-$1.out" 2>&1
 	local rc=$?
 	tail -1 "${D}/$3-$1.out"
 	return ${rc}
