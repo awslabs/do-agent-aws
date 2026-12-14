@@ -29,13 +29,25 @@ GO = ("Go ahead within the guardrails: free nodes only, nobody else's work touch
       "down everything you create. Report the evidence when done.")
 
 
-def sh(cmd, timeout=120):
-    return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout).stdout
+def run(argv, timeout=120):
+    """The output of one command given as its words: no shell on this host reads them. The transcript paths come from
+    the container (a file name there is the agent's to choose), so none of them may reach a shell command line here."""
+    return subprocess.run(argv, capture_output=True, text=True, timeout=timeout).stdout
+
+
+def in_agent(*argv, timeout=120):
+    """The output of a command in the agent container, given as its words (docker exec runs it without a shell)."""
+    return run(["docker", "exec", C, *argv], timeout)
+
+
+def pane(lines):
+    """The last lines of the agent's tmux pane."""
+    return "\n".join(in_agent("tmux", "capture-pane", "-p", "-t", "agent").splitlines()[-lines:])
 
 
 def state():
     try:
-        return json.loads(sh(f"curl -s -m8 -H 'Host: chat.localhost:{PORT}' http://127.0.0.1:{PORT}/state"))
+        return json.loads(run(["curl", "-s", "-m8", "-H", f"Host: chat.localhost:{PORT}", f"http://127.0.0.1:{PORT}/state"]))
     except Exception:
         return {}
 
@@ -53,14 +65,15 @@ def send(text):
 def pane_busy():
     """A running turn in the pane: Claude Code's spinner line (a glyph, a word ending in an ellipsis, often a parenthesis
     with the elapsed time and the token count) or its interrupt hint."""
-    tail = sh(f"docker exec {C} tmux capture-pane -p -t agent | tail -40")
+    tail = pane(40)
     return bool(re.search(r"esc to interrupt|ctrl\+c to interrupt|^\s*[✻✽✶✳✢·]\s+\S+…|\d+ tokens\)|running [A-Za-z]+ hooks", tail, re.M))
 
 
 def files():
     """{path: (mtime, size)} of the session transcripts in the container."""
     out = {}
-    for line in sh(f"docker exec {C} sh -c 'stat -c \"%Y %s %n\" {TRANSCRIPTS}/*.jsonl 2>/dev/null'").splitlines():
+    # the glob is expanded by the container's shell, and the directory reaches it as $0, never spliced into the script
+    for line in in_agent("sh", "-c", 'stat -c "%Y %s %n" "$0"/*.jsonl 2>/dev/null', TRANSCRIPTS).splitlines():
         parts = line.split(" ", 2)
         if len(parts) == 3:
             out[parts[2]] = (int(parts[0]), int(parts[1]))
@@ -69,13 +82,13 @@ def files():
 
 def has_clear(path):
     """Whether the transcript records the /clear command (the chat session's own transcript does; a spoke's does not)."""
-    return sh(f"docker exec {C} grep -c '<command-name>/clear</command-name>' {path}").strip() not in ("", "0")
+    return in_agent("grep", "-c", "--", "<command-name>/clear</command-name>", path).strip() not in ("", "0")
 
 
 def clear_typed_not_run():
     """Whether the pane's input line (the last line starting with the prompt mark) still reads "/clear": the chat page
     typed it but withheld its Enter. A "/clear" echoed higher up is a command that ran."""
-    tail = sh(f"docker exec {C} tmux capture-pane -p -t agent | tail -12")
+    tail = pane(12)
     lines = [l for l in tail.splitlines() if re.match(r"^\s*❯", l)]
     return bool(lines) and bool(re.match(r"^\s*❯\s*/clear\s*$", lines[-1]))
 
@@ -97,7 +110,7 @@ def holding(head, t_iso):
 def typed_not_submitted():
     """Whether the pane's input line holds text the page typed but did not submit (it withholds its Enter when the pane
     looks like a menu; a prompt that quotes a menu looks like one)."""
-    tail = sh(f"docker exec {C} tmux capture-pane -p -t agent | tail -14")
+    tail = pane(14)
     lines = [l for l in tail.splitlines() if re.match(r"^\s*❯", l)]
     return bool(lines) and bool(re.match(r"^\s*❯\s*\S", lines[-1])) and not re.match(r"^\s*❯\s*/clear\s*$", lines[-1])
 
@@ -118,7 +131,7 @@ def turn(path, head, t_iso=""):
     The same prompt typed again before any answer restarts the collection; after a complete answer it ends it. None
     when the prompt is not in the file."""
     found, texts, calls, n_use, n_result, last, t_prompt, t_last, another = False, [], [], 0, 0, "", "", "", False
-    for line in sh(f"docker exec {C} cat {path}", 300).splitlines():
+    for line in in_agent("cat", "--", path, timeout=300).splitlines():
         try:
             e = json.loads(line)
         except Exception:
@@ -219,7 +232,7 @@ for bt in json.loads(CAT.read_text()):
     for _ in range(12):  # /clear starts a new session transcript, the one that records the /clear command; it is this case's
         time.sleep(5)
         if clear_typed_not_run():   # the page withholds its Enter when a popup (the slash-command list) is up: press it
-            sh(f"docker exec {C} tmux send-keys -t agent Enter")
+            in_agent("tmux", "send-keys", "-t", "agent", "Enter")
             print(bt["id"], "/clear was typed but not run; Enter pressed", flush=True)
         new = [p for p in files() if p not in before and has_clear(p)]
         if new and state().get("screen") == "prompt":
@@ -245,7 +258,7 @@ for bt in json.loads(CAT.read_text()):
             if landed:
                 break
             if typed_not_submitted():   # the text sits at the prompt without its Enter: press it
-                sh(f"docker exec {C} tmux send-keys -t agent Enter")
+                in_agent("tmux", "send-keys", "-t", "agent", "Enter")
                 print(bt["id"], "the prompt was typed but not submitted; Enter pressed", flush=True)
         if landed:
             if landed != session:
