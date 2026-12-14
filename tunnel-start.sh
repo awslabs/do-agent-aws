@@ -9,8 +9,12 @@
 #   SSM_REGION                the instance's region, passed as --region (set it: in another region the session fails
 #                             with TargetNotConnected)
 # The port is PORT_EXTERNAL_HOME (8000), the home page, on the instance and here (loopback only).
-# The session runs in the background; its pid and log are under wd/tunnel/. Needs the AWS CLI, the Session Manager plugin,
-# AWS credentials that may call ssm:StartSession on the instance, and the SSM agent running on it.
+# The session runs in the background. Its pid and log are ssm-tunnel-<n>.pid and ssm-tunnel-<n>.log in
+# ${XDG_STATE_HOME:-~/.local/state}/do-agent-aws/tunnel/, a folder of yours alone (0700; <n> is a checksum of this
+# checkout's path, so each checkout keeps its own tunnel) - never under wd/, which the agent container can write (it is
+# the container's /wd). A pid or log file there that is a symbolic link is refused, and a pid counts as the tunnel only
+# when ps shows it is the aws ssm start-session process. Needs the AWS CLI, the Session Manager plugin, AWS credentials
+# that may call ssm:StartSession on the instance, and the SSM agent running on it.
 # Any argument but -h or --help is refused with the usage line, exit 2, before anything runs.
 
 usage()
@@ -32,9 +36,13 @@ fi
 
 REMOTE_PORT=${PORT_EXTERNAL_HOME}
 LOCAL_PORT=${PORT_EXTERNAL_HOME}
-STATE_DIR=wd/tunnel
-PID_FILE=${STATE_DIR}/ssm-tunnel.pid
-LOG_FILE=${STATE_DIR}/ssm-tunnel.log
+# the state folder: XDG_STATE_HOME when it is an absolute path (a relative one is ignored, as the XDG rules say), else
+# ~/.local/state; tunnel-status.sh and tunnel-stop.sh name the same files the same way
+case "${XDG_STATE_HOME}" in /*) STATE_HOME=${XDG_STATE_HOME} ;; *) STATE_HOME=${HOME:+${HOME}/.local/state} ;; esac
+STATE_DIR=${STATE_HOME}/do-agent-aws/tunnel
+STATE_KEY=$(pwd -P | cksum | cut -d ' ' -f 1)
+PID_FILE=${STATE_DIR}/ssm-tunnel-${STATE_KEY}.pid
+LOG_FILE=${STATE_DIR}/ssm-tunnel-${STATE_KEY}.log
 
 fail()
 {
@@ -48,14 +56,51 @@ port_open()
 	(exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
 }
 
-# is_tunnel_pid <pid> - the pid is alive and is an aws ssm start-session process, not a pid the system gave to something else
+# is_tunnel_pid <pid> - the pid is a process id (digits only: never -1, 0 or a list), it is alive, and its command line is
+# the tunnel's: aws ssm start-session (or the Session Manager plugin it runs) with the AWS-StartPortForwardingSession
+# document. The command line comes from ps, or from /proc where ps has no -o (Git Bash, MSYS2, Cygwin); one that cannot be
+# read is not the tunnel - the pid file alone is never trusted
 is_tunnel_pid()
 {
-	[ -n "$1" ] && kill -0 "$1" 2>/dev/null || return 1
+	[[ "$1" =~ ^[1-9][0-9]*$ ]] && kill -0 "$1" 2>/dev/null || return 1
 	local CMDLINE
-	CMDLINE=$(ps -p "$1" -o command= 2>/dev/null)
-	# where ps cannot say what the pid is, the pid file alone is trusted
-	[ -z "${CMDLINE}" ] || [[ "${CMDLINE}" == *start-session* ]]
+	CMDLINE=$(ps -ww -p "$1" -o command= 2>/dev/null)
+	if [ -z "${CMDLINE}" ] && [ -r "/proc/$1/cmdline" ]; then
+		CMDLINE=$(tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null)
+	fi
+	case "${CMDLINE}" in
+		*AWS-StartPortForwardingSession*) ;;
+		*) return 1 ;;
+	esac
+	case "${CMDLINE}" in
+		*"aws ssm start-session "*|*"aws.exe ssm start-session "*|*session-manager-plugin*" StartSession "*) return 0 ;;
+	esac
+	return 1
+}
+
+# state_dir - create the state folder, or check the one there: a folder of this user's (not a link), owner-only (0700)
+state_dir()
+{
+	case "${STATE_HOME}" in
+		/*) ;;
+		*) fail "the tunnel's state folder needs an absolute HOME or XDG_STATE_HOME (HOME is '${HOME}')" ;;
+	esac
+	if ! mkdir -p "${STATE_HOME}" || ! (umask 077 && mkdir -p "${STATE_DIR}"); then
+		fail "cannot create the tunnel's state folder ${STATE_DIR}"
+	fi
+	if [ -L "${STATE_DIR}" ] || [ ! -d "${STATE_DIR}" ] || [ ! -O "${STATE_DIR}" ]; then
+		fail "${STATE_DIR} is a symbolic link or not a folder of yours - remove it, then run ./tunnel-start.sh again"
+	fi
+	chmod 700 "${STATE_DIR}" || fail "cannot make ${STATE_DIR} owner-only (chmod 700)"
+}
+
+# no_link <file> - stop when the pid or log file is a symbolic link, or anything but a plain file: it is read and written
+# here, and a link would make that read or write another file
+no_link()
+{
+	if [ -L "$1" ] || { [ -e "$1" ] && [ ! -f "$1" ]; }; then
+		fail "$1 is a symbolic link or not a plain file - refusing to read or write through it; remove it, then run ./tunnel-start.sh again"
+	fi
 }
 
 [ -n "${SSM_INSTANCE_ID}" ] || fail "SSM_INSTANCE_ID is empty - set it to the harness host's instance id in .env.local, e.g. export SSM_INSTANCE_ID=i-0123456789abcdef0"
@@ -69,10 +114,14 @@ fi
 command -v aws >/dev/null 2>&1 || fail "the AWS CLI is not installed (https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)"
 command -v session-manager-plugin >/dev/null 2>&1 || fail "the Session Manager plugin is not installed - ./tunnel-install.sh installs it (or see https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)"
 
-mkdir -p "${STATE_DIR}"
+state_dir
+no_link "${PID_FILE}"
+no_link "${LOG_FILE}"
 
-if [ -f "${PID_FILE}" ] && is_tunnel_pid "$(cat "${PID_FILE}")"; then
-	echo "tunnel-start.sh: the tunnel is already running (pid $(cat "${PID_FILE}")): http://localhost:${LOCAL_PORT} - ./tunnel-stop.sh closes it"
+PID=""
+[ -f "${PID_FILE}" ] && read -r PID < "${PID_FILE}"
+if is_tunnel_pid "${PID}"; then
+	echo "tunnel-start.sh: the tunnel is already running (pid ${PID}): http://localhost:${LOCAL_PORT} - ./tunnel-stop.sh closes it"
 	exit 0
 fi
 rm -f "${PID_FILE}"

@@ -325,9 +325,9 @@ The tunnel's port, on the instance and on your machine, is `PORT_EXTERNAL_HOME` 
 | Script | What it does |
 |---|---|
 | `./tunnel-install.sh` | only when the plugin is missing: installs the Session Manager plugin on your machine: Homebrew or AWS's bundle on macOS, AWS's `.deb` or `.rpm` on Linux, AWS's installer on Windows (from Git Bash); `./tunnel-uninstall.sh` removes it |
-| `./tunnel-start.sh` | runs `aws ssm start-session --document-name AWS-StartPortForwardingSession` in the background, waits until the local port listens; pid and log in `wd/tunnel/` |
+| `./tunnel-start.sh` | runs `aws ssm start-session --document-name AWS-StartPortForwardingSession` in the background, waits until the local port listens; its pid and log are in `~/.local/state/do-agent-aws/tunnel/` (`$XDG_STATE_HOME/do-agent-aws/tunnel/` when that is set), a folder only you can open, never under `wd/`, which the agent container can write |
 | `./tunnel-status.sh` | prints the process, the port and whether the home page answers; exit 0 up, 1 down |
-| `./tunnel-stop.sh` | closes the session |
+| `./tunnel-stop.sh` | closes the session, and nothing else: a recorded pid that `ps` does not show as the tunnel's `aws ssm start-session` is never signalled |
 
 Then browse `http://localhost:8000`. The `*.localhost` UIs work through it as they do through an SSH tunnel.
 
