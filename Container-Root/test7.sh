@@ -89,7 +89,7 @@ check2()
 	fi
 	# shellcheck disable=SC2016 # the line is matched literally, ${...} included
 	grep -qxF 'COMMS_UI_WRITE_ENABLED=${COMMS_UI_WRITE_ENABLED:-false}' "$2" \
-		|| { echo "$2 does not default COMMS_UI_WRITE_ENABLED to false when it is unset: $(grep -E '^COMMS_UI_WRITE_ENABLED=' "$2")"; return 1; }
+		|| { echo "$2 does not default COMMS_UI_WRITE_ENABLED to false when it is unset: $(grep -E '^COMMS_UI_WRITE_ENABLED=[$][{]' "$2")"; return 1; }
 }
 R=$(check2 "${ENV_FILE:--}" "${AGENT_DIR}/comms-ui-start.sh") || fail "2: ${R}"
 sed '/^COMMS_UI_WRITE_ENABLED=/s/:-false}$/:-true}/' "${AGENT_DIR}/comms-ui-start.sh" > "${D}/start-gate-on.sh"
