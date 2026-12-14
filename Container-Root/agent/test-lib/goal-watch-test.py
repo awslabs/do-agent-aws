@@ -67,7 +67,7 @@ def main(argv=None):
         with open(stub, "w") as f:
             f.write("#!/bin/bash\necho called >> '%s/calls'\nrm -f '%s/STOP'\necho 'Autonomy loop started pid=4242'\nexit 0\n"
                     % (d, loop_dir))
-        os.chmod(stub, 0o755)
+        os.chmod(stub, 0o700)   # a stub inside this run's temp directory: the owner runs it, nobody else needs to
         env = dict(os.environ, AUTONOMY_LOOP_DIR=loop_dir, AUTONOMY_LOOP_GOALS=goals, GOAL_WATCH_ONCE="true",
                    LOOP_START_BIN=stub)
         r = subprocess.run([BASH, watch], capture_output=True, text=True, env=env, timeout=60)

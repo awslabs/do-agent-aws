@@ -64,7 +64,7 @@ def main(argv=None):
         fake = os.path.join(d, "fake-claude")
         with open(fake, "w", encoding="utf-8") as f:
             f.write('#!/bin/bash\necho "CALLED $*" >> "%s"\nexit 0\n' % fake_log)
-        os.chmod(fake, 0o755)
+        os.chmod(fake, 0o700)   # a stub inside this run's temp directory: the owner runs it, nobody else needs to
         print("agent dir %s, temp %s" % (agent, d))
 
         def env_for(loop_dir, mode="supervisor", extra=None):
