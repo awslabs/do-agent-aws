@@ -22,7 +22,8 @@ one-line progress note, and stops. Progress accumulates across fires through the
 file. When a goal's DONE condition holds, mark it done in the goals file: `- [x]`, or `[x]` in
 its `## Goal` heading (`## Goal 1 - hello file [x]`) - the fire prompt says the same, and the
 kanban board then moves that goal's card to Done (docs/manual/boards.md "Kanban board"). When every goal is
-complete the agent creates the stop flag `/wd/loop/STOP`, which halts the loop.
+complete the agent creates the stop flag `/wd/loop/STOP` with the one line its prompt gives (`fire <n> all goals done`),
+which halts the loop; a new goal then starts it again (the goal watcher, docs/manual/autonomy.md "Autonomy loop").
 
 Writing your own goals: state an **outcome with a DONE condition that can be checked** - a
 file or command result that is missing if the work was not done - not an activity. "Improve
@@ -47,5 +48,5 @@ DONE when: `/wd/demo/inventory.md` exists and lists the contents of `/wd`.
 ## Completion
 
 When both goals above meet their DONE conditions, create the stop flag `/wd/loop/STOP`
-(`touch /wd/loop/STOP`) and end. Do not invent further work - creating the STOP flag is
-the final increment.
+holding the one line step 4 of your prompt gives (`fire <n> all goals done`) and end. Do not
+invent further work - creating the STOP flag is the final increment.

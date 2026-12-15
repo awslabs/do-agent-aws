@@ -17,8 +17,10 @@
 # - single instance: flock on ${AUTONOMY_LOOP_DIR}/loop.lock; a second instance exits
 # - per-fire timeout: timeout(1) around the claude call (AUTONOMY_LOOP_FIRE_TIMEOUT)
 # - stop flag: creating ${AUTONOMY_LOOP_DIR}/STOP halts the loop before the next fire (see
-#   /agent/loop-stop.sh); the agent creates it itself when all goals are complete;
-#   /agent/loop-start.sh removes it on the next explicit start
+#   /agent/loop-stop.sh); the agent creates it itself when all goals are complete, holding the one line
+#   "fire <n> all goals done" (serial mode; in supervisor mode the loop writes "loop no-open-goal <utc>"), the two
+#   lines /agent/goal-watch.sh restarts the loop after when a new goal appears - a STOP with anything else, an
+#   empty one included, stays; /agent/loop-start.sh removes it on the next explicit start
 #
 # Slack context (the watch gate: SLACK_WATCH_ENABLED=true, or auto/unset while SLACK_BOT_TOKEN and
 # SLACK_CHANNELS are set - /agent/slack-gates.sh; see docs/manual/channels.md "Slack connectivity"): every cycle
@@ -1012,7 +1014,9 @@ while true; do
 		FIRE_OUT=${AUTONOMY_LOOP_DIR}/fires/fire-${FIRE}.out
 		BEGIN="FIRE ${FIRE} BEGIN goals=${GOALS_SRC}"
 		DEFAULT_NOTE=""
-		STOP_STEP="If every goal is already complete, create the file ${STOP_FLAG} to halt the loop."
+		# the line is the one /agent/goal-watch.sh takes for the loop's own stop (it restarts the loop when a new goal
+		# appears); a STOP with any other content stays until loop-start.sh. Keep in sync with loop-once.sh
+		STOP_STEP="If every goal is already complete, create the file ${STOP_FLAG} to halt the loop, holding exactly this one line: fire ${FIRE} all goals done"
 		# How a goal is marked done - the two forms /agent/kanban-sync.py reads (docs/manual/boards.md "Kanban board"); the default
 		# goals file is a standing goal that is never edited, so its fires get no such step
 		MARK_STEP=" When a goal's DONE condition holds, mark it done in the goals file: \`- [x]\`, or \`[x]\` in its \`## Goal\` heading."

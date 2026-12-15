@@ -44,10 +44,12 @@ The agent's autonomy loop works through **goals**, one card per goal, in the col
   `/wd/loop/STOP`) stops it. It also stops on its own when every goal is checked off. It starts with the container when
   `AUTONOMY_LOOP=true` in `.env`; the default `auto` starts it only while Slack is configured (`SLACK_BOT_TOKEN` and
   `SLACK_CHANNELS`), so without Slack set `AUTONOMY_LOOP=true` or run `loop-start.sh` - until then a goal waits. The home
-  page's **Start here** strip says which of the two applies to this deployment. A stopped loop restarts by itself: the
-  goal watcher (`/agent/goal-watch.sh`, started with the container) checks the goals file every 2 minutes
-  (`GOAL_WATCH_INTERVAL`) and runs `loop-start.sh` when a new unchecked goal appears - from chat, `board.sh` or an
-  edit. `GOAL_WATCH=false` turns it off; its log is `/wd/loop/goal-watch.log`.
+  page's **Start here** strip says which of the two applies to this deployment. A loop that stopped on its own restarts
+  by itself: the goal watcher (`/agent/goal-watch.sh`, started with the container) checks the goals file every 2 minutes
+  (`GOAL_WATCH_INTERVAL`) and runs `loop-start.sh` when an unchecked goal is open - from chat, `board.sh` or an edit -
+  while the loop starts with the container (the same `AUTONOMY_LOOP` decision). A loop you stopped (`loop-stop.sh`, the
+  Pause loop button, or creating `/wd/loop/STOP` by hand) stays stopped until `loop-start.sh`. `GOAL_WATCH=false` turns
+  the watcher off; its log is `/wd/loop/goal-watch.log`.
 - **Reading a card:** the description ends with **Last fire**: which fire ran, its result (`rc=0` = success),
   its duration and what changed. That is the agent's own account of its work.
 - **Order:** newest on top. In every column, Done included, the cards are ordered by when their goals reached the board,
