@@ -9,13 +9,17 @@
 # container at any time. The dashboard renders the severity-ordered attention queue
 # (engine_lost -> in_flight -> edited_after_response -> staged -> unanswered) over the engine's
 # sqlite journal (every viewer connection is opened mode=ro). A SECOND, independent gate -
-# COMMS_UI_WRITE_ENABLED, shipped true in .env - adds the engine's write surface: composing
-# there STAGES a draft into the outbox, and only an explicit human click on that exact staged
-# text sends it (the engine's outbox ladder: durable, deduped, read-back-proven). The agent
-# never auto-sends; discard is terminal and kept. Per-channel policy still binds (reply_policy
-# defaults to never = deny), and in demo mode the send goes to the credential-free fake
-# adapter - fully offline. Set COMMS_UI_WRITE_ENABLED=false for the strictly read-only viewer:
-# the engine's send layer is then never even imported (AST-checked by its own test suite).
+# COMMS_UI_WRITE_ENABLED, shipped false in .env and false here when unset - adds the engine's
+# write surface: composing there STAGES a draft into the outbox, and only an explicit human
+# click on that exact staged text sends it (the engine's outbox ladder: durable, deduped,
+# read-back-proven). The agent never auto-sends; discard is terminal and kept. Per-channel
+# policy still binds (reply_policy defaults to never = deny), and in demo mode the send goes to
+# the credential-free fake adapter - fully offline. At the pinned engine the Slack adapter can
+# post: with the gate on, a click on a staged draft for a channel whose policy allows it, with a
+# bot token that has chat:write, posts to real Slack, with the engine's credential-pattern scan
+# but not the harness's mask (/agent/redact.py). Off (the default), the UI is the strictly
+# read-only viewer: the engine's send layer is never even imported (AST-checked by its own test
+# suite).
 #
 # First run: when ${COMMS_DIR}/settings.json does not exist it is generated from the engine's
 # settings.example.json with ONLY the credential-free fake adapter instance kept (an instance
@@ -72,10 +76,10 @@ if [ -n "${COMMS_UI_BASE_PATH}" ]; then
 	COMMS_UI_BASE_ARGS="--server.baseUrlPath ${COMMS_UI_BASE_PATH}"
 fi
 COMMS_DEMO_SEED=${COMMS_DEMO_SEED:-true}
-# Default matches the shipped .env (write surface on). The engine refuses any value other than
-# true/false by name, so pass it through verbatim rather than normalizing a typo into one of
-# the two states here.
-COMMS_UI_WRITE_ENABLED=${COMMS_UI_WRITE_ENABLED:-true}
+# Default matches the shipped .env (write surface off: the pinned engine's Slack adapter can post,
+# so writing is an opt-in). The engine refuses any value other than true/false by name, so pass it
+# through verbatim rather than normalizing a typo into one of the two states here.
+COMMS_UI_WRITE_ENABLED=${COMMS_UI_WRITE_ENABLED:-false}
 
 if [ ! -f "${COMMS_HOME}/scripts/dashboard.py" ]; then
 	echo "comms-ui: engine not installed under ${COMMS_HOME} (run setup/install-comms.sh)"
@@ -229,7 +233,7 @@ for inst in cfg.instances:
     except Exception:
         continue   # half-configured: the dashboard names it
     if not adapter.capabilities().get("send"):
-        continue   # a read-only adapter (every shipped live one): no policy changes that
+        continue   # a read-only adapter (Slack with a non-bot token, Telegram, email): no policy changes that
     for ch in inst.channels:
         policy = ch.policy()
         if (policy if isinstance(policy, str) else policy.get("channel", "never")) == "never":

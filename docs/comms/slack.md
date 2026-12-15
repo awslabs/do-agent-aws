@@ -20,7 +20,8 @@ messages appearing in the dashboard on day one is correct.
 A Slack **bot token** (`xoxb-...`) with the history read scopes, exactly as
 [docs/slack/README.md](../slack/README.md) section 1 creates one (section 2 there covers
 organization-managed/corporate workspaces; its read-only user-token caveats apply here
-unchanged). `chat:write` is never needed for this adapter. The bot must be a member of every
+unchanged). Watching needs the read scopes only; `chat:write` is needed only to post from the
+comms UI with the write gate on ("Honest limits" below). The bot must be a member of every
 public/private channel it polls (`/invite @<your-app-name>`), and you need the **channel IDs**
 (`C...`), never names.
 
@@ -93,8 +94,9 @@ the first poll's backfill - shows as answered in the cycle that polls it, with n
 
 ## Honest limits
 
-* Read-only by authorization; `reply_policy` stays `never` unless you deliberately promote it,
-  and even then no shipped Slack adapter can send.
+* Read-only unless you open three gates: `COMMS_UI_WRITE_ENABLED=true` (shipped `false`), a
+  `reply_policy` you deliberately promote from `never`, and a bot token with `chat:write`; then a
+  person's click on a staged draft posts it (`chat.postMessage`, the adapter's one write method).
 * An answer counts only inside the ask's thread: a reply posted top-level in the channel cannot
   be tied to the ask it answers, and the ask stays open. A message that has a thread with a reply
   from someone other than the asker is answered, whatever that reply says (`threaded_is_answered`,

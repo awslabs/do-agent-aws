@@ -11,9 +11,10 @@
 #   loop.sh --doctor        the engine's preflight: config, env NAMES resolved (never printed), one
 #                           live read-only poll per channel
 #   loop.sh --stage CHANNEL ASK_TS TEXT
-#                           stage ONE reply for the human GO: the engine's pre-flip guards run
-#                           (marker, size, credential scan, placement) and one STAGED outbox row is
-#                           written; prints the row key. Never releases, never posts.
+#                           stage ONE reply for the human GO: the text is masked first with the harness's
+#                           /agent/redact.py (the rules /agent/slack-post.sh applies to every post), then the
+#                           engine's pre-flip guards run (marker, size, credential scan, placement) and one
+#                           STAGED outbox row is written; prints the row key. Never releases, never posts.
 #   loop.sh --stub-test     the acceptance test: a loopback Slack stub, a planted ask, one cycle,
 #                           one staged reply; PASS only if the ask is journaled with an actionable
 #                           kind, the outbox row is STAGED, and the stub counted ZERO chat.postMessage.
@@ -37,6 +38,8 @@ set -euo pipefail
 : "${COMMS_SETTINGS:=${CONVERSATIONS_SPOKE_WD}/settings.json}"
 : "${CONVERSATIONS_SPOKE_REPLY_POLICY:=staged}"
 : "${COMMS_SEND_MARKER:=[AGENT]}"
+# the harness's redactor, two levels up from this charter's directory (/agent/redact.py)
+REDACT_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/redact.py"
 
 die() { echo "conversations loop: $1" >&2; exit "${2:-2}"; }   # $2 = exit code (default 2), never part of the message
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -107,6 +110,14 @@ doctor() {
 stage() {
   local channel="${1:?channel id}" ask_ts="${2:?ask ts}" text="${3:?reply text}"
   ensure_settings
+  # The text is the agent's: masked before it can be staged, with the rules /agent/slack-post.sh applies to every post
+  # (the values of this process's secret-named settings, the mounted AWS credentials, common token shapes), so neither the
+  # person approving it on the write surface nor Slack after the click sees a credential the agent saw. The engine's own
+  # guards still run after it. A text that cannot be masked is not staged.
+  if ! text="$(printf '%s' "$text" | python3 -I "${REDACT_PY}")"; then
+    echo "REFUSED: the text could not be masked for credentials (${REDACT_PY}); nothing was staged"
+    exit 4
+  fi
   STAGE_CHANNEL="$channel" STAGE_TS="$ask_ts" STAGE_TEXT="$text" COMMS_SETTINGS="${COMMS_SETTINGS}" \
     python3 -I - <<'PY'
 import os, sys

@@ -5,8 +5,8 @@
 # Unit test of the comms out-of-the-box contract: the watcher is on by default and idles on the
 # generated demo settings, settings.json gets its compose form (fresh, or migrated from an
 # unmodified default an earlier start generated) while an edited file is never rewritten, the
-# pinned engine marks answered asks answered, and the pinned Slack adapter has no send path, as
-# docs/comms/README.md states. Fully OFFLINE: everything runs against the
+# pinned engine marks answered asks answered, and the pinned Slack adapter's send path (a bot token,
+# a click) is why the write gate ships off, as docs/comms/README.md states. Fully OFFLINE: everything runs against the
 # communication engine's credential-free fake adapter; no real Slack/Telegram/email call is made.
 #
 # Properties proven (each check FAILS if the property is removed):
@@ -31,9 +31,13 @@
 #      answered with the outbox key; and a reply in the ask's thread from another user, which
 #      the history poll does not serve, is stored, journaled and ties the ask
 #      ('thread-reply:<ts>') in one scheduler cycle
-#   7. the pinned engine's Slack adapter has no send() and declares send=False, and
-#      docs/comms/README.md says the comms UI cannot post to real Slack at this pin (a later
-#      engine release adds it; this check then fails, and the docs are due)
+#   7. the pinned engine's Slack adapter has a send path: send() exists, chat.postMessage is its one write
+#      method, it declares send for a bot token (xoxb-) and not for a user token, and never direct. So the
+#      write gate ships off - .env sets exactly one export COMMS_UI_WRITE_ENABLED=false and comms-ui-start.sh
+#      defaults it to false - and docs/comms/README.md says the comms UI can post to real Slack only by a
+#      click with the gate on, and lists the gate's default as false. PLANTED CONTROLS: a copy of .env with
+#      the gate on, and a copy of the page with the earlier "not at this engine pin" statement, each fail it
+#      (an engine pin without the send path fails the first part: the docs and the default are then due)
 #   8. the build-time engine patches of setup/comms-patches/ are applied on the installed engine (each
 #      reverse-applies cleanly; a patch that is not applied, or a pin that moved under one, fails here), and
 #      the one shipped today took effect: a message that has a thread is answered - an ask the fake adapter
@@ -338,20 +342,45 @@ assert open_asks == [], f"open asks remain: {open_asks}"
 EOF
 echo "ok 6b - a reply in the ask's thread from another user is listed and closes the ask in one scheduler cycle"
 
-# --- 7. the docs' read-only real-Slack statement holds at this pin ---
-python3 - << 'EOF' || fail "the pinned engine's slack adapter is not read-only"
+# --- 7. the pinned Slack adapter can post, so the write gate ships off, and the docs say both ---
+python3 - << 'EOF' || fail "7: the pinned engine's Slack adapter is not the one docs/comms/README.md describes (a send path for a bot token only) - the write gate's default and the docs are due"
 import os, sys
 home = os.environ["COMMS_HOME"]
 sys.path.insert(0, home)
 from core.config import load_adapter_class
 Slack = load_adapter_class(home + "/channels", "slack")
-assert not hasattr(Slack, "send"), "the slack adapter has a send() - docs/comms/README.md needs review"
-caps = Slack(auth={"token": "xoxb-test-not-a-token", "channels": "C000TEST"}).capabilities()
-assert caps.get("send") is False, f"the slack adapter declares send: {caps}"
+assert callable(getattr(Slack, "send", None)), "the slack adapter has no send()"
+# the adapter module's own namespace (load_adapter_class does not register the module in sys.modules)
+write_methods = Slack.send.__globals__.get("WRITE_METHODS")
+assert write_methods == frozenset({"chat.postMessage"}), f"the slack adapter's write methods: {write_methods}"
+bot = Slack(auth={"token": "xoxb-test-not-a-token", "channels": "C000TEST"}).capabilities()
+user = Slack(auth={"token": "xoxp-test-not-a-token", "channels": "C000TEST"}).capabilities()
+assert bot.get("send") is True and bot.get("direct") is False, f"bot token: {bot}"
+assert user.get("send") is False, f"user token: {user}"
 EOF
-grep -q "Posting to real Slack from the comms UI: not at this engine pin" "${ENV_ROOT}/docs/comms/README.md" 2>/dev/null \
-	|| fail "docs/comms/README.md does not state that the comms UI cannot post to real Slack at this pin"
-echo "ok 7 - the pinned slack adapter has no send path, and docs/comms/README.md says the comms UI cannot post to real Slack at this pin"
+# check7 <.env> <comms-ui-start.sh> <docs/comms/README.md> - prints the first property that does not hold and returns 1
+check7()
+{
+	[ "$(grep -cE '^export COMMS_UI_WRITE_ENABLED=' "$1")" == "1" ] && grep -qx 'export COMMS_UI_WRITE_ENABLED=false' "$1" \
+		|| { echo "$1 does not ship the write gate off: $(grep -E '^export COMMS_UI_WRITE_ENABLED=' "$1" | tr '\n' ' ')"; return 1; }
+	# shellcheck disable=SC2016 # the line is matched literally, ${...} included
+	grep -qxF 'COMMS_UI_WRITE_ENABLED=${COMMS_UI_WRITE_ENABLED:-false}' "$2" \
+		|| { echo "$2 does not default the write gate to false"; return 1; }
+	grep -qF '**Posting to real Slack from the comms UI: only by a human click, at this engine pin, and only' "$3" \
+		&& grep -qF '| `COMMS_UI_WRITE_ENABLED` | `false` |' "$3" \
+		|| { echo "$3 does not say the comms UI posts to real Slack only by a click with the gate on, or does not list its default as false"; return 1; }
+	grep -qF 'Posting to real Slack from the comms UI: not at this engine pin' "$3" \
+		&& { echo "$3 still says the comms UI cannot post to real Slack at this pin"; return 1; }
+	return 0
+}
+DOCS7=${ENV_ROOT}/docs/comms/README.md
+R=$(check7 "${ENV_FILE}" "${AGENT_DIR}/comms-ui-start.sh" "${DOCS7}") || fail "7: ${R}"
+sed 's/^export COMMS_UI_WRITE_ENABLED=false$/export COMMS_UI_WRITE_ENABLED=true/' "${ENV_FILE}" > "${D}/env-gate-on"
+cmp -s "${ENV_FILE}" "${D}/env-gate-on" && fail "7: the planted .env is identical to ${ENV_FILE}"
+R1=$(check7 "${D}/env-gate-on" "${AGENT_DIR}/comms-ui-start.sh" "${DOCS7}") && fail "7: PLANTED CONTROL: a .env with the write gate on passed check 7"
+{ cat "${DOCS7}"; echo "**Posting to real Slack from the comms UI: not at this engine pin.**"; } > "${D}/readme-old-claim.md"
+R2=$(check7 "${ENV_FILE}" "${AGENT_DIR}/comms-ui-start.sh" "${D}/readme-old-claim.md") && fail "7: PLANTED CONTROL: a page with the earlier statement passed check 7"
+echo "ok 7 - the pinned Slack adapter has a send path (chat.postMessage, a bot token only, never direct), so the write gate ships off in .env and comms-ui-start.sh and docs/comms/README.md says so; planted controls: ${R1}; ${R2}"
 
 # --- 8. the build-time engine patches are applied, and the thread-answered one took effect ---
 N8=0

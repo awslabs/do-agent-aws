@@ -72,7 +72,8 @@ the outbox, and the stub counted zero outbound posts.
   sender id Z: <text>", once; and when an ask `agent` was told about closes (answered in its thread, in a DM, or from
   the write surface) — never a repeat per cycle.
 - From `agent` (`request`): "stage a reply to channel X ts Y: <text>". The spoke stages it (`loop.sh --stage`), which
-  runs the engine's pre-flip guards (marker, size, credential scan, placement) and writes one STAGED row; it answers
+  masks the text with the harness's `/agent/redact.py` (as `/agent/slack-post.sh` does every post), runs the engine's
+  pre-flip guards (marker, size, credential scan, placement) and writes one STAGED row; it answers
   (`reply`, `reply_to` set) with the row key and "staged; awaits the human GO on the write surface" — or with the guard's
   refusal, verbatim, when the text was refused. It never answers "sent".
 - From `agent` (`request`): "what is open in channel X?" — answered from the journal, with the ask ids and ages.

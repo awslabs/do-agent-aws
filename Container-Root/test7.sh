@@ -5,18 +5,22 @@
 # Unit test of the comms UI WRITE path (COMMS_UI_WRITE_ENABLED) and its wiring through
 # /agent/comms-ui-start.sh. Fully OFFLINE: the whole write cycle runs against the
 # communication engine's credential-free fake adapter - no real Slack/Telegram/email call
-# is ever made, and no shipped live adapter has a send path at all.
+# is ever made. At the pinned engine the Slack adapter has a send path (a bot token, a click),
+# which is why the gate ships off.
 #
-# Properties proven:
+# Properties proven (each check FAILS on what it guards):
 #   1. all touched scripts parse (bash -n)
-#   2. the write gate defaults ON in .env (COMMS_UI_WRITE_ENABLED=true - the dashboard
-#      ships the engine's human-gated write surface; nothing auto-sends)
-#   3. gate OFF (the one-line flip back, COMMS_UI_WRITE_ENABLED=false): the dashboard
+#   2. the write gate defaults OFF: .env ships exactly one export COMMS_UI_WRITE_ENABLED=false,
+#      and comms-ui-start.sh defaults the variable to false when it is unset. PLANTED CONTROLS:
+#      a copy of .env with the gate on, and a copy of comms-ui-start.sh defaulting it to true,
+#      each fail this check
+#   3. gate OFF (COMMS_UI_WRITE_ENABLED=false): the dashboard
 #      renders NO write surface and the engine's send layer is never even imported into
 #      the UI process (sys.modules stays clean)
 #   4. gate ON at first start: comms-ui-start.sh generates settings.json with the fake
-#      demo channels at reply_policy 'staged' (composable, click-gated); gate OFF
-#      generation keeps them read-only 'never'
+#      demo channels at reply_policy 'staged' (composable, click-gated); a start with the
+#      variable UNSET generates them read-only 'never', and its dashboard daemon runs with
+#      COMMS_UI_WRITE_ENABLED=false
 #   5. the running dashboard daemon receives COMMS_UI_WRITE_ENABLED in its environment
 #      (the .env -> comms-ui-start.sh -> streamlit wiring), still loopback-only
 #   6. compose through the REAL UI widgets stages a draft: outbox row STAGED, no
@@ -66,23 +70,48 @@ if [ ! -f "${COMMS_HOME}/scripts/dashboard_write.py" ]; then
 	fail "engine at ${COMMS_HOME} has no scripts/dashboard_write.py - install-comms.sh pin predates the write path"
 fi
 
-# --- 2. the gate defaults ON in .env ---
-# The repo .env is the shipped default; in-container it is baked at /. Look in both spots.
+# --- 2. the gate defaults OFF: in .env and in comms-ui-start.sh's own default ---
+# The repo .env is the shipped default; in the test container it is the checkout's, mounted at
+# /do-agent-aws. Look in each spot.
 ENV_FILE=""
 for C in "${BASE_DIR}/../.env" "/do-agent-aws/.env" "${BASE_DIR}/.env"; do
 	[ -f "${C}" ] && ENV_FILE="${C}" && break
 done
+# check2 <.env or -> <comms-ui-start.sh> - prints the first property that does not hold and returns 1 (the planted
+# controls below run it on a copy of each file with the gate on, which must fail it)
+check2()
+{
+	if [ "$1" != "-" ]; then
+		[ "$(grep -cE '^export COMMS_UI_WRITE_ENABLED=' "$1")" == "1" ] \
+			|| { echo "$1 does not set COMMS_UI_WRITE_ENABLED exactly once"; return 1; }
+		grep -qx 'export COMMS_UI_WRITE_ENABLED=false' "$1" \
+			|| { echo "$1 does not ship export COMMS_UI_WRITE_ENABLED=false: $(grep -E '^export COMMS_UI_WRITE_ENABLED=' "$1")"; return 1; }
+	fi
+	# shellcheck disable=SC2016 # the line is matched literally, ${...} included
+	grep -qxF 'COMMS_UI_WRITE_ENABLED=${COMMS_UI_WRITE_ENABLED:-false}' "$2" \
+		|| { echo "$2 does not default COMMS_UI_WRITE_ENABLED to false when it is unset: $(grep -E '^COMMS_UI_WRITE_ENABLED=[$][{]' "$2")"; return 1; }
+}
+R=$(check2 "${ENV_FILE:--}" "${AGENT_DIR}/comms-ui-start.sh") || fail "2: ${R}"
+sed '/^COMMS_UI_WRITE_ENABLED=/s/:-false}$/:-true}/' "${AGENT_DIR}/comms-ui-start.sh" > "${D}/start-gate-on.sh"
+cmp -s "${AGENT_DIR}/comms-ui-start.sh" "${D}/start-gate-on.sh" && fail "2: the planted comms-ui-start.sh is identical to the real one (its default line moved?)"
+R=$(check2 - "${D}/start-gate-on.sh") && fail "2: PLANTED CONTROL: a comms-ui-start.sh defaulting the gate to true passed check 2"
+NOTE="a comms-ui-start.sh defaulting it to true fails (${R})"
 if [ -n "${ENV_FILE}" ]; then
-	grep -qE '^export COMMS_UI_WRITE_ENABLED=true$' "${ENV_FILE}" \
-		|| fail "COMMS_UI_WRITE_ENABLED does not default to true in ${ENV_FILE}"
-	echo "ok 2 - .env defaults the write gate ON (human-gated; nothing auto-sends)"
+	sed 's/^export COMMS_UI_WRITE_ENABLED=false$/export COMMS_UI_WRITE_ENABLED=true/' "${ENV_FILE}" > "${D}/env-gate-on"
+	cmp -s "${ENV_FILE}" "${D}/env-gate-on" && fail "2: the planted .env is identical to ${ENV_FILE}"
+	R=$(check2 "${D}/env-gate-on" "${AGENT_DIR}/comms-ui-start.sh") && fail "2: PLANTED CONTROL: a .env with the gate on passed check 2"
+	echo "ok 2 - .env ships the write gate OFF and comms-ui-start.sh defaults it off; planted controls: a .env with the gate on fails (${R}), ${NOTE}"
 else
-	echo "ok 2 - (skipped: no .env found in this context)"
+	echo "ok 2 - comms-ui-start.sh defaults the write gate off (no .env found in this context); planted control: ${NOTE}"
 fi
 
-# --- 4a. gate OFF generation: read-only channels ---
-COMMS_DIR=${D}/state-off COMMS_UI_WRITE_ENABLED=false "${AGENT_DIR}/comms-ui-start.sh" \
-	|| fail "comms-ui-start.sh (gate off)"
+# --- 4a. the variable unset: read-only channels, and the daemon runs with the gate off ---
+env -u COMMS_UI_WRITE_ENABLED COMMS_DIR=${D}/state-off "${AGENT_DIR}/comms-ui-start.sh" \
+	|| fail "comms-ui-start.sh (gate unset)"
+OFFPID=$(cat ${D}/state-off/ui.pid 2>/dev/null)
+[ -n "${OFFPID}" ] && [ -d "/proc/${OFFPID}" ] || fail "4a: no running dashboard pid for the start with the gate unset"
+tr '\0' '\n' < /proc/${OFFPID}/environ | grep -qx 'COMMS_UI_WRITE_ENABLED=false' \
+	|| fail "4a: the dashboard started with COMMS_UI_WRITE_ENABLED unset does not run with it false: $(tr '\0' '\n' < /proc/${OFFPID}/environ | grep '^COMMS_UI_WRITE_ENABLED=')"
 COMMS_DIR=${D}/state-off "${AGENT_DIR}/comms-ui-stop.sh" > /dev/null 2>&1
 python3 - << 'EOF' || fail "gate-off generated settings are not read-only"
 import json, os
@@ -90,7 +119,7 @@ cfg = json.load(open("/tmp/comms-write-smoke/state-off/settings.json"))
 pols = [ch.get("reply_policy") for i in cfg["instances"] for ch in i.get("channels", [])]
 assert pols and set(pols) == {"never"}, pols
 EOF
-echo "ok 4a - gate-off settings keep every channel at reply_policy never"
+echo "ok 4a - a start with the gate unset keeps every channel at reply_policy never, and its daemon runs with COMMS_UI_WRITE_ENABLED=false"
 
 # --- 3. gate OFF: no write surface, send layer never imported ---
 COMMS_DIR=${D}/state-off COMMS_SETTINGS=${D}/state-off/settings.json \
@@ -112,7 +141,7 @@ echo "ok 3 - gate off: no write widgets, send layer not imported"
 
 # --- 4b. gate ON generation: staged (composable, click-gated) channels ---
 # drain the port from the gate-off daemon before reusing it
-for i in $(seq 1 15); do
+for _ in $(seq 1 15); do
 	HTTP=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "http://127.0.0.1:${COMMS_UI_PORT}/" 2>/dev/null)
 	[ "${HTTP}" == "200" ] || break
 	sleep 1
@@ -135,7 +164,7 @@ UIPID=$(cat ${D}/state-on/ui.pid 2>/dev/null)
 tr '\0' '\n' < /proc/${UIPID}/environ | grep -q '^COMMS_UI_WRITE_ENABLED=true$' \
 	|| fail "the dashboard daemon did not receive COMMS_UI_WRITE_ENABLED=true"
 HTTP=000
-for i in $(seq 1 45); do
+for _ in $(seq 1 45); do
 	HTTP=$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:${COMMS_UI_PORT}/" 2>/dev/null)
 	[ "${HTTP}" == "200" ] && break
 	sleep 2

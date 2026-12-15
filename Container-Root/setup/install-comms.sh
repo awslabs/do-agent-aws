@@ -9,9 +9,10 @@ echo "Installing communication engine (comms UI) ..."
 # observability layer over the agent's communication channels: pluggable adapters
 # (slack, telegram, email, and a credential-free fake for demo mode) poll messages into a
 # sqlite journal, and a Streamlit dashboard renders the severity-ordered attention queue.
-# The engine's human-gated write surface ships on (COMMS_UI_WRITE_ENABLED=true in .env):
-# compose stages a draft, only an explicit click sends - nothing auto-sends; set it false
-# for the strictly read-only viewer (docs/comms/README.md).
+# The engine's human-gated write surface ships off (COMMS_UI_WRITE_ENABLED=false in .env, the
+# strictly read-only viewer); set it true to compose: compose stages a draft, only an explicit
+# click sends - nothing auto-sends. At this pin a click can post to real Slack, through the
+# Slack adapter's send path (docs/comms/README.md "The write surface").
 # The engine core is stdlib-only python; streamlit is its one optional extra (the dashboard).
 # Pinned to a full commit sha - no floating refs. Current pin: 6faed33, the public repository's
 # tag v0.2.1: v0.2.0 (Slack replies behind the outbox, threads answered at ingest) plus the dashboard's
