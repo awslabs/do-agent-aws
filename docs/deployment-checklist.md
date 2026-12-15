@@ -40,12 +40,14 @@ verify for you.
    (refused or timed out) - if it answers, item 1 or 2 is wrong.
 4. **`SLACK_ALLOWED_USERS` names the people who may instruct the agent.** Empty, the shipped default, admits **nobody** (the
    watch reads every message and moves its cursor, but no person's message reaches the inbox); `*`, or `anyone`, the same,
-   admits every person in `SLACK_CHANNELS` - in a shared channel, members of other workspaces too - a deliberate choice the
-   watch log warns about; any other word stops the watch. *Why:* anyone whose messages reach the agent can give it work, and with the bypass
-   of item 5 can have it run commands with the container's credentials. *Where:* `.env.local`:
-   `export SLACK_ALLOWED_USERS="U0123ABCDEF,U0456GHIJKL"` (a person's id is in their Slack profile: the `...` menu, *Copy
-   member ID*). *Verify:* `docker exec do-agent-aws /agent/doctor.sh --check slack` - PASS ending in
-   `N person(s) may instruct the agent`, or `every person in the channels may instruct the agent` for `*`; a GAP
+   admits every person of your own workspace in `SLACK_CHANNELS` - the watch asks Slack which workspace each sender
+   belongs to, so in a shared channel a member of another workspace gets in only when you name their user ID - a
+   deliberate choice the watch log warns about; any other word stops the watch. *Why:* anyone whose messages reach the
+   agent can give it work, and with the bypass of item 5 can have it run commands with the container's credentials.
+   *Where:* `.env.local`: `export SLACK_ALLOWED_USERS="U0123ABCDEF,U0456GHIJKL"` (a person's id is in their Slack
+   profile: the `...` menu, *Copy member ID*). *Verify:* `docker exec do-agent-aws /agent/doctor.sh --check slack` - PASS
+   ending in `N person(s) may instruct the agent`, or
+   `every person of this workspace in the channels may instruct the agent` for `*`; a GAP
    `connected, but nobody is allowed to instruct the agent` means the list is still empty (its remedy: the ids line, and `*`
    as a commented alternative - never paste both as exports, the later one wins); a GAP `SLACK_ALLOWED_USERS is not
    valid, so the watch refuses to start ...` names the word the watch refuses. The watch's summary line says the same

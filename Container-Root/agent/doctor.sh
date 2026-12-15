@@ -767,8 +767,9 @@ ALLOWED_USER_ID = re.compile(r"[UW][A-Z0-9]{2,}")
 
 def slack_allowlist():
     """SLACK_ALLOWED_USERS read exactly as slack-watch.sh reads it. The value anyone - the whole value, as written - is made
-    the * (every person in SLACK_CHANNELS). Then each word, split on commas, blanks, tabs, CRs and newlines as the watch
-    splits it for its check, must be a user id (U... or W..., ALLOWED_USER_ID) or *: any other word, the word anyone
+    the * (every person of the bot's own workspace in SLACK_CHANNELS; the watch checks each sender's workspace with
+    users.info). Then each word, split on commas, blanks, tabs, CRs and newlines as the watch splits it for its check, must
+    be a user id (U... or W..., ALLOWED_USER_ID) or *: any other word, the word anyone
     beside others included, makes the watch refuse to start (exit 1, naming the setting), so no message reaches the agent.
     A list that passes has the same words under the admission's /[\\s,]+/ split (PARSE_MESSAGES) - they are counted.
     Returns the state - none (empty: no person's message reaches the inbox, the list fails closed), everyone (a *), ids
@@ -785,12 +786,12 @@ def slack_allowlist():
     return ("none" if not words else "everyone" if "*" in words else "ids"), words, ""
 
 
-ALLOWLIST_FACT = {"none": "none (nobody may instruct the agent)", "everyone": "everyone in the channels (*)",
+ALLOWLIST_FACT = {"none": "none (nobody may instruct the agent)", "everyone": "everyone of this workspace in the channels (*)",
                   "invalid": "invalid (the watch refuses to start: no message reaches the agent)"}
 # the ids line to paste, and the * alternative as a COMMENT: a second export in the same block would win over the ids when
 # the block is pasted whole, and the remedy of a fail-closed gap must not open the agent to everyone by accident
 ALLOWLIST_HOST = ["export SLACK_ALLOWED_USERS=<user id>,<user id>   # the people who may instruct the agent (U...: a profile's ... menu, Copy member ID)",
-                  "# or, to admit every person in SLACK_CHANNELS knowingly: export SLACK_ALLOWED_USERS=*"]
+                  "# or, to admit every person of this workspace in SLACK_CHANNELS knowingly: export SLACK_ALLOWED_USERS=*"]
 
 
 def slack_gate_on(name):
@@ -810,7 +811,7 @@ def slack_host(rows=None):
              SETTINGS + " the channel ids, comma-separated, no spaces, and a test channel of your own:",
              "export SLACK_CHANNELS=<channel id>,<channel id>",
              "export SLACK_TEST_CHANNEL=<channel id>   # for the doctor's --post-test round-trip only; may equal one above",
-             "export SLACK_ALLOWED_USERS=<user id>,<user id>   # who may instruct the agent: empty admits nobody, * every person in the channels"]
+             "export SLACK_ALLOWED_USERS=<user id>,<user id>   # who may instruct the agent: empty admits nobody, * every person of this workspace in the channels"]
     if "SPOKE_COMMS" in ENV:
         steps.append("export SPOKE_COMMS=true   # start the comms spoke (off by default: it costs calls and tokens)")
     return steps + RESTART[1:]
@@ -871,7 +872,7 @@ def check_slack():
             return result("GAP", f"connected, but nobody is allowed to instruct the agent: set SLACK_ALLOWED_USERS ({proven})",
                           host=[CHECKOUT, SETTINGS] + ALLOWLIST_HOST + RESTART[1:], done=done, verify=verify, facts=facts, doc=SLACK_DOC)
         spelled = "anyone, the same as *" if (ENV.get("SLACK_ALLOWED_USERS") or "") == "anyone" else "*"
-        who = (f"every person in the channels may instruct the agent (SLACK_ALLOWED_USERS={spelled})" if state == "everyone"
+        who = (f"every person of this workspace in the channels may instruct the agent (SLACK_ALLOWED_USERS={spelled})" if state == "everyone"
                else f"{len(ids)} person(s) may instruct the agent (SLACK_ALLOWED_USERS)")
         return result("PASS", f"{proven}; {who}", done=done, verify=verify, facts=facts)
     if rc == 124:

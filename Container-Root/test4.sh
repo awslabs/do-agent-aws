@@ -235,6 +235,9 @@ cat > ${D}/stub.js << 'EOF'
 // with &mode=error they answer ok:false fatal_error and post nothing - an API error that is no rate limit.
 // stub.failThread?ts=<ts>&n=K: the next K conversations.replies calls for that thread answer ok:false internal_error. stub.ratelimitReplies?n=N:
 // the next N conversations.replies calls answer HTTP 429 with Retry-After: 1.
+// One workspace: auth.test gives the token's team_id, and users.info places every user in it, so the * the test
+// container sets (SLACK_ALLOWED_USERS=anyone, .env TEST_RUN_OPTS) admits every person here, as slack-watch.sh's
+// workspace check requires.
 const http = require("http");
 const TOKEN = "Bearer xoxb-test-stub";
 const CHAN = "C0TESTCHAN";
@@ -297,7 +300,8 @@ const server = http.createServer((req, res) => {
 		if (method === "stub.ratelimitReplies") { ratelimitReplies = parseInt(q.get("n") || "1", 10); return send({ ok: true, n: ratelimitReplies }); }
 		if (method === "stub.failPosts") { failPosts = new Set((q.get("calls") || "").split(",").filter(Boolean).map(Number)); failPostsMode = q.get("mode") || "429"; postCalls = 0; return send({ ok: true }); }
 		if ((req.headers.authorization || "") !== TOKEN) return send({ ok: false, error: "invalid_auth" });
-		if (method === "auth.test") return send({ ok: true, user_id: "U0STUB", team: "T0STUB", user: "stubbot" });
+		if (method === "auth.test") return send({ ok: true, user_id: "U0STUB", team_id: "T0STUB", team: "T0STUB", user: "stubbot" });
+		if (method === "users.info") return send({ ok: true, user: { id: q.get("user"), team_id: "T0STUB" } });
 		if (method === "conversations.history") {
 			if (ratelimit > 0) {
 				ratelimit--;

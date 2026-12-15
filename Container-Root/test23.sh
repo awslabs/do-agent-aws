@@ -826,7 +826,7 @@ run_doctor slack-nobody --check slack
 save_json slack-nobody
 gap_has slack-nobody slack found "connected, but nobody is allowed to instruct the agent: set SLACK_ALLOWED_USERS" \
 	&& gap_has slack-nobody slack host "export SLACK_ALLOWED_USERS=<user id>,<user id>" \
-	&& gap_has slack-nobody slack host "# or, to admit every person in SLACK_CHANNELS knowingly: export SLACK_ALLOWED_USERS=*" \
+	&& gap_has slack-nobody slack host "# or, to admit every person of this workspace in SLACK_CHANNELS knowingly: export SLACK_ALLOWED_USERS=*" \
 	|| fail "SLACK_ALLOWED_USERS empty on a proven connection: the gap does not name who may not instruct the agent, with the ids line and the * alternative: $(grep -m1 '^  slack ' "${T}/out/slack-nobody.out")"
 grep -qE '^\s*export SLACK_ALLOWED_USERS=\*' "${T}/out/slack-nobody.out" && fail "the allowlist gap offers export SLACK_ALLOWED_USERS=* as a line to paste: pasted after the ids line it would win"
 CASE_ENV=("${CONFIGURED[@]}" SLACK_BOT_TOKEN=xoxb-narrow)

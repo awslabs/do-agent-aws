@@ -18,8 +18,9 @@
 #      alternative as a COMMENT (never a second export, which would win over the ids when the block is pasted whole) and
 #      the restart; the facts read allowed_users "none (nobody may instruct the agent)"; the Slack doctor ran once first
 #      (the connection is proven before the list is judged)
-#   3. SLACK_ALLOWED_USERS=* -> PASS, the row says every person in the channels may instruct the agent, the facts read
-#      "everyone in the channels (*)"; "U0ALICE, *" reads the same (a * anywhere, split on commas and blanks as the watch does)
+#   3. SLACK_ALLOWED_USERS=* -> PASS, the row says every person of this workspace in the channels may instruct the agent
+#      (the watch admits the people of the bot's own workspace for it), the facts read "everyone of this workspace in the
+#      channels (*)"; "U0ALICE, *" reads the same (a * anywhere, split on commas and blanks as the watch does)
 #   4. two ids -> PASS, the row says 2 person(s) may instruct the agent, the facts read "2 id(s)"
 #   5. the Slack doctor reports a GAP (the token) with the list empty -> the row is that connection GAP, not the allowlist one
 #      (the connection comes first), and the facts still carry the list's state
@@ -28,8 +29,8 @@
 #   7. no intake at all - SLACK_WATCH_ENABLED=false and SLACK_CHAT_ENABLED=false, a post-only deployment - with the list
 #      empty -> PASS saying no intake runs and the list is not in use (facts "none (no intake runs: post-only)"); the watch
 #      gate off alone (the chat responder runs the watch as its own intake), or the chat gate true, is still the allowlist GAP
-#   8. SLACK_ALLOWED_USERS=anyone -> PASS, every person in the channels, as the watch makes the word the * (never "1
-#      person(s)"); the row names the word, the facts read "everyone in the channels (*)"
+#   8. SLACK_ALLOWED_USERS=anyone -> PASS, every person of this workspace in the channels, as the watch makes the word the
+#      * (never "1 person(s)"); the row names the word, the facts read "everyone of this workspace in the channels (*)"
 #   9. a value the watch refuses to start on - a word that is not a user id ("foo", "U0ALICE,bob", "u0lower") or anyone
 #      beside an id - is never a PASS: exit 1, "GAP SLACK_ALLOWED_USERS is not valid, so the watch refuses to start ...",
 #      naming the word; the remedy carries the ids line, the * as a comment and the restart; facts "invalid (...)"; with the
@@ -114,7 +115,7 @@ R=$(row "${T}")
 echo "${R}" | grep -q "^GAP .*connected, but nobody is allowed to instruct the agent: set SLACK_ALLOWED_USERS (token, scopes and 2 channel(s) proven" \
 	|| fail "connected with the list empty: the row reads '${R}'"
 grep -qF 'export SLACK_ALLOWED_USERS=<user id>,<user id>' "${T}/out" || fail "connected with the list empty: the remedy lacks the ids line: $(grep -A6 'you run on the host' "${T}/out")"
-grep -qF '# or, to admit every person in SLACK_CHANNELS knowingly: export SLACK_ALLOWED_USERS=*' "${T}/out" || fail "connected with the list empty: the remedy lacks the * alternative (as a comment)"
+grep -qF '# or, to admit every person of this workspace in SLACK_CHANNELS knowingly: export SLACK_ALLOWED_USERS=*' "${T}/out" || fail "connected with the list empty: the remedy lacks the * alternative (as a comment)"
 grep -qE '^\s*export SLACK_ALLOWED_USERS=\*' "${T}/out" && fail "connected with the list empty: the remedy offers export SLACK_ALLOWED_USERS=* as a line to paste - pasted after the ids line it would win and open the agent to everyone"
 grep -qF './stop.sh && ./run.sh' "${T}/out" || fail "connected with the list empty: the remedy lacks the restart"
 F=$(fact "${T}")
@@ -131,13 +132,13 @@ T=$(tree b)
 doctor "${T}" SLACK_ALLOWED_USERS='*'
 R=$(row "${T}")
 [ "${RC}" == "0" ] || fail "SLACK_ALLOWED_USERS=*: expected PASS (exit 0), got ${RC}: ${R} $(cat "${T}/err")"
-echo "${R}" | grep -q "^PASS .*token, scopes and 2 channel(s) proven.*every person in the channels may instruct the agent (SLACK_ALLOWED_USERS=\*)" \
+echo "${R}" | grep -q "^PASS .*token, scopes and 2 channel(s) proven.*every person of this workspace in the channels may instruct the agent (SLACK_ALLOWED_USERS=\*)" \
 	|| fail "SLACK_ALLOWED_USERS=*: the row reads '${R}'"
 F=$(fact "${T}")
-[ "${F}" == "everyone in the channels (*)" ] || fail "SLACK_ALLOWED_USERS=*: facts.allowed_users is '${F}'"
+[ "${F}" == "everyone of this workspace in the channels (*)" ] || fail "SLACK_ALLOWED_USERS=*: facts.allowed_users is '${F}'"
 T3=$(tree b-mixed)
 doctor "${T3}" SLACK_ALLOWED_USERS='U0ALICE, *'
-[ "${RC}" == "0" ] && [ "$(fact "${T3}")" == "everyone in the channels (*)" ] && row "${T3}" | grep -q "every person in the channels may instruct the agent" \
+[ "${RC}" == "0" ] && [ "$(fact "${T3}")" == "everyone of this workspace in the channels (*)" ] && row "${T3}" | grep -q "every person of this workspace in the channels may instruct the agent" \
 	|| fail "SLACK_ALLOWED_USERS='U0ALICE, *': exit ${RC}, facts '$(fact "${T3}")', the row reads '$(row "${T3}")'"
 echo "ok 3 - SLACK_ALLOWED_USERS=* (alone, and beside an id): ${R}; facts.allowed_users '${F}'"
 
@@ -167,7 +168,7 @@ T=$(tree e)
 doctor "${T}" SLACK_BOT_TOKEN= SLACK_ALLOWED_USERS=
 R=$(row "${T}")
 [ "${RC}" == "1" ] && echo "${R}" | grep -q "^GAP .*not connected: no SLACK_BOT_TOKEN" || fail "no token: exit ${RC}, the row reads '${R}'"
-grep -qF 'export SLACK_ALLOWED_USERS=<user id>,<user id>   # who may instruct the agent: empty admits nobody, * every person in the channels' "${T}/out" \
+grep -qF 'export SLACK_ALLOWED_USERS=<user id>,<user id>   # who may instruct the agent: empty admits nobody, * every person of this workspace in the channels' "${T}/out" \
 	|| fail "no token: the setup steps lack the SLACK_ALLOWED_USERS line: $(grep -A12 'you run on the host' "${T}/out")"
 [ "$(calls "${T}")" == "0" ] || fail "no token: the Slack doctor ran although nothing is configured"
 [ "$(fact "${T}")" == "none (nobody may instruct the agent)" ] || fail "no token: facts.allowed_users is '$(fact "${T}")'"
@@ -196,10 +197,10 @@ T=$(tree g)
 doctor "${T}" SLACK_ALLOWED_USERS=anyone
 R=$(row "${T}")
 [ "${RC}" == "0" ] || fail "SLACK_ALLOWED_USERS=anyone: expected PASS (exit 0), got ${RC}: ${R} $(cat "${T}/err")"
-echo "${R}" | grep -q "^PASS .*token, scopes and 2 channel(s) proven.*every person in the channels may instruct the agent (SLACK_ALLOWED_USERS=anyone, the same as \*)" \
-	|| fail "SLACK_ALLOWED_USERS=anyone: the row reads '${R}' (the watch admits every person in SLACK_CHANNELS for it)"
+echo "${R}" | grep -q "^PASS .*token, scopes and 2 channel(s) proven.*every person of this workspace in the channels may instruct the agent (SLACK_ALLOWED_USERS=anyone, the same as \*)" \
+	|| fail "SLACK_ALLOWED_USERS=anyone: the row reads '${R}' (the watch admits every person of this workspace in SLACK_CHANNELS for it)"
 F=$(fact "${T}")
-[ "${F}" == "everyone in the channels (*)" ] || fail "SLACK_ALLOWED_USERS=anyone: facts.allowed_users is '${F}'"
+[ "${F}" == "everyone of this workspace in the channels (*)" ] || fail "SLACK_ALLOWED_USERS=anyone: facts.allowed_users is '${F}'"
 echo "ok 8 - SLACK_ALLOWED_USERS=anyone: ${R}; facts.allowed_users '${F}'"
 
 # --- 9. a value the watch refuses to start on: never a PASS ---
@@ -215,7 +216,7 @@ for V in "foo" "U0ALICE,bob" "anyone,U0ALICE" "u0lower"; do
 	*) W=$(printf '%s' "${V}" | tr ',' '\n' | grep -vxE '[UW][A-Z0-9]{2,}' | head -1)
 	   echo "${R}" | grep -qF "'${W}' is not a Slack user ID" || fail "SLACK_ALLOWED_USERS='${V}': the row does not name the word '${W}': '${R}'" ;;
 	esac
-	grep -qF 'export SLACK_ALLOWED_USERS=<user id>,<user id>' "${T}/out" && grep -qF '# or, to admit every person in SLACK_CHANNELS knowingly: export SLACK_ALLOWED_USERS=*' "${T}/out" \
+	grep -qF 'export SLACK_ALLOWED_USERS=<user id>,<user id>' "${T}/out" && grep -qF '# or, to admit every person of this workspace in SLACK_CHANNELS knowingly: export SLACK_ALLOWED_USERS=*' "${T}/out" \
 		&& grep -qF './stop.sh && ./run.sh' "${T}/out" || fail "SLACK_ALLOWED_USERS='${V}': the remedy lacks the ids line, the * comment or the restart"
 	F=$(fact "${T}")
 	[ "${F}" == "invalid (the watch refuses to start: no message reaches the agent)" ] || fail "SLACK_ALLOWED_USERS='${V}': facts.allowed_users is '${F}'"
